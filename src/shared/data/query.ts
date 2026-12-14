@@ -18,7 +18,7 @@ export interface ListQuery {
   tag?: string[]
 }
 
-/** Карточка задачи для списка: все поля документа, кроме пяти дочерних списков (ADR 0005). */
+/** Карточка задачи для списка: все поля документа, кроме пяти дочерних списков (ADR 0014). */
 export function toCard(task: Task): TaskCard {
   return {
     id: task.id,
