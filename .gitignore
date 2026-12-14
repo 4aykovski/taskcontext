@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+coverage/
+
+# сборка плагина
+main.js
+main.js.map
+styles.css
+*.plugin.zip
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+*.log
