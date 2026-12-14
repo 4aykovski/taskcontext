@@ -4,11 +4,10 @@ import { builtinModules } from 'node:module'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
-import { transform } from 'lightningcss'
 import { defineConfig } from 'vite'
 // Расширение .js обязательно для nodenext; при сборке конфига Vite
-// разворачивает его в src/root.ts.
-import { ROOT_CLASS } from './src/root.js'
+// разворачивает его в src/build/scope-styles.ts.
+import { scopeStylesCss } from './src/build/scope-styles.js'
 
 /** Имя файла стилей в dist: его ждёт Obsidian рядом с main.js. */
 const STYLES_FILE = 'styles.css'
@@ -43,14 +42,9 @@ function manifestPlugin(): Plugin {
 }
 
 /**
- * Доводит собранный styles.css до изоляции плагина (D3): правило вне
- * области корня недопустимо. Tailwind добавляет слой `@layer properties`
- * — инициализацию `--tw-*` для браузеров без поддержки `@property`; слой
- * мёртвый в Obsidian — только современный Chromium (ADR 0008) — и
- * выбрасывается. Правила с селекторами только из `:root` и `:host`
- * (хвост Tailwind, если переменная темы всё же окажется используемой)
- * переезжают на корневой контейнер; токены контейнера объявлены раньше и
- * в слое, поэтому при коллизии выигрывают они.
+ * Изоляция CSS плагина (D3): правила вне корневого контейнера
+ * недопустимы. Логика переписывания — чистая функция `scopeStylesCss`
+ * (src/build/scope-styles.ts), покрытая тестами рядом с собой.
  */
 function scopedStyles(): Plugin {
   return {
@@ -65,40 +59,9 @@ function scopedStyles(): Plugin {
         return
 
       const source = typeof asset.source === 'string'
-        ? new TextEncoder().encode(asset.source)
-        : asset.source
-      const { code } = transform({
-        filename: STYLES_FILE,
-        code: source,
-        minify: true,
-        visitor: {
-          Rule(rule) {
-            // Инициализация `--tw-*` для браузеров без поддержки @property.
-            if (rule.type === 'layer-block' && rule.value.name?.join(' ') === 'properties')
-              return []
-
-            if (rule.type !== 'style')
-              return
-
-            const { selectors } = rule.value
-            const isRootHost = selectors.length > 0
-              && selectors.every(selector =>
-                selector.length === 1
-                && selector[0]!.type === 'pseudo-class'
-                && (selector[0]!.kind === 'root' || selector[0]!.kind === 'host'),
-              )
-            if (!isRootHost)
-              return
-
-            // lightningcss переносит только вернувшееся правило, мутации
-            // на месте игнорирует.
-            rule.value.selectors = [[{ type: 'class', name: ROOT_CLASS }]]
-            return rule
-          },
-        },
-      })
-
-      asset.source = code
+        ? asset.source
+        : new TextDecoder().decode(asset.source)
+      asset.source = scopeStylesCss(source)
     },
   }
 }
@@ -125,6 +88,10 @@ export default defineConfig({
     },
     rollupOptions: {
       external: isExternal,
+      output: {
+        // Obsidian загружает из папки плагина только main.js — динамические импорты остаются внутри него.
+        inlineDynamicImports: true,
+      },
     },
   },
 })
