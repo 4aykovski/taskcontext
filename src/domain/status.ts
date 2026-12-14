@@ -11,7 +11,7 @@ import { cloneTask, withDerived } from './internal'
  * прежний статус по нему.
  */
 
-/** Завершает активную задачу: закрепляет момент завершения. */
+/** Завершает задачу в работе: закрепляет момент завершения. */
 export function completeTask(task: Task, deps: DomainDeps): Task {
   if (task.status !== 'active') {
     throw new ConflictError('task_not_active')
@@ -43,7 +43,7 @@ export function reopenTask(task: Task, deps: DomainDeps): Task {
   })
 }
 
-/** Прячет активную или завершённую задачу в архив: завершение не трогает. */
+/** Прячет задачу в работе или завершённую в архив: завершение не трогает. */
 export function archiveTask(task: Task, deps: DomainDeps): Task {
   if (task.status === 'archived') {
     throw new ConflictError('task_already_archived')
@@ -59,7 +59,7 @@ export function archiveTask(task: Task, deps: DomainDeps): Task {
   })
 }
 
-/** Возвращает архивную задачу в прежний статус: завершённую, если момент завершения при ней, иначе активную. */
+/** Возвращает архивную задачу в прежний статус: завершённую, если момент завершения при ней, иначе в работе. */
 export function unarchiveTask(task: Task, deps: DomainDeps): Task {
   if (task.status !== 'archived') {
     throw new ConflictError('task_not_archived')

@@ -3,12 +3,13 @@ import type { StorageHandlers, TaskStorage } from './storage'
 import { TFile as TFileClass } from 'obsidian'
 
 /**
- * Хранилище шлюза поверх живого Obsidian — тонкая проводка без своей
- * логики (контракт C4): чтение и атомарный process — `Vault`, свойства —
- * кэш метаданных, переименование — `FileManager.renameFile` (ссылки
- * Obsidian обновляет сам), события — `vault.on` и
- * `metadataCache.on`. Регистрация событий идёт через `registerEvent`
- * плагина: Obsidian снимает их сам при выгрузке.
+ * Хранилище шлюза поверх живого Obsidian — тонкая проводка: чтение и
+ * атомарный process — `Vault`, свойства — кэш метаданных, переименование —
+ * `FileManager.renameFile` (ссылки Obsidian обновляет сам), события —
+ * `vault.on` и `metadataCache.on`. Своя логика одна: `ensureFolder`
+ * перед созданием файла заводит недостающие папки. Регистрация событий
+ * идёт через `registerEvent` плагина: Obsidian снимает их сам при
+ * выгрузке.
  */
 export function createObsidianTaskStorage(app: App, registerEvent: (ref: EventRef) => void): TaskStorage {
   /** TFile по пути или null: папки и отсутствующие пути — не файлы. */

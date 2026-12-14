@@ -5,7 +5,7 @@ import { archiveTask, completeTask, reopenTask, unarchiveTask } from './status'
 import { createTask } from './task'
 import { fixture, T0, T1, T2, T3 } from './test-helpers'
 
-/** Свежая активная задача фикстуры. */
+/** Свежая задача фикстуры — в работе. */
 function activeTask(): { task: ReturnType<typeof createTask>, fx: Fixture } {
   const fx = fixture()
   return { task: createTask({ title: 'Разобрать входящие' }, fx.deps), fx }
@@ -28,7 +28,7 @@ function archivedTask(): { task: ReturnType<typeof createTask>, fx: Fixture } {
 }
 
 describe('completeTask — завершение', () => {
-  it('переводит активную задачу в завершённые: закрепляет момент завершения и двигает updated_at', () => {
+  it('переводит задачу в работе в завершённые: закрепляет момент завершения и двигает updated_at', () => {
     const { task, fx } = activeTask()
     fx.clock.set(T1)
 
@@ -75,7 +75,7 @@ describe('completeTask — завершение', () => {
 })
 
 describe('reopenTask — возврат в работу', () => {
-  it('возвращает завершённую задачу: статус активный, момент завершения снят, updated_at двигается', () => {
+  it('возвращает завершённую задачу: статус — в работе, момент завершения снят, updated_at двигается', () => {
     const { task, fx } = completedTask()
     fx.clock.set(T2)
 
@@ -87,7 +87,7 @@ describe('reopenTask — возврат в работу', () => {
     expect(reopened.created_at).toBe(T0)
   })
 
-  it('активную задачу вернуть в работу нельзя — task_not_completed', () => {
+  it('задачу в работе вернуть в работу нельзя — task_not_completed', () => {
     const { task, fx } = activeTask()
 
     try {
@@ -117,7 +117,7 @@ describe('reopenTask — возврат в работу', () => {
 })
 
 describe('archiveTask — архивирование', () => {
-  it('активную задачу прячет в архив: закрепляет момент архива, завершение не трогает', () => {
+  it('задачу в работе прячет в архив: закрепляет момент архива, завершение не трогает', () => {
     const { task, fx } = activeTask()
     fx.clock.set(T1)
 
@@ -173,7 +173,7 @@ describe('unarchiveTask — разархивирование', () => {
     expect(restored.updated_at).toBe(T3)
   })
 
-  it('архивную активную возвращает в активные: завершения по-прежнему нет', () => {
+  it('архивную задачу в работе возвращает в работу: завершения по-прежнему нет', () => {
     const { task, fx } = activeTask()
     fx.clock.set(T1)
     const archived = archiveTask(task, fx.deps)

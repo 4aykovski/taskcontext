@@ -15,14 +15,14 @@ function emptyTask(): { task: Task, fx: Fixture } {
   return { task: createTask({ title: 'Разобрать входящие' }, fx.deps), fx }
 }
 
-/** Задача с одним открытым шагом: первый шаг создан в T0. */
+/** Задача с одним текущим шагом: первый шаг создан в T0. */
 function openChain(): { task: Task, stepId: string, fx: Fixture } {
   const { task, fx } = emptyTask()
   const moved = addFirstStep(task, { title: 'Прочитать письмо' }, fx.deps)
   return { task: moved.task, stepId: moved.step.id, fx }
 }
 
-/** Каноническая пара «выполненный + открытый» — как фикстура Go-тестов: первый шаг завершён вручную. */
+/** Каноническая пара «выполненный + текущий» — как фикстура Go-тестов: первый шаг завершён вручную. */
 function chainWithDoneAndOpen(): { task: Task, doneId: string, openId: string, fx: Fixture } {
   const { task, fx } = emptyTask()
   const first = addFirstStep(task, { title: 'Прочитать письмо' }, fx.deps)
@@ -34,7 +34,7 @@ function chainWithDoneAndOpen(): { task: Task, doneId: string, openId: string, f
 }
 
 describe('addFirstStep — первый шаг цепочки', () => {
-  it('чеканит открытый шаг и двигает updated_at одним чтением часов', () => {
+  it('называет первый шаг — он становится текущим — и двигает updated_at одним чтением часов', () => {
     const { task, fx } = emptyTask()
 
     const moved = addFirstStep(task, { title: 'Прочитать письмо' }, fx.deps)
@@ -67,7 +67,7 @@ describe('addFirstStep — первый шаг цепочки', () => {
     expect(task.updated_at).toBe(T0)
   })
 
-  it('после выполненных шагов открытый становится последним — каноническая форма', () => {
+  it('после выполненных шагов текущий становится последним — каноническая форма', () => {
     const { task } = chainWithDoneAndOpen()
 
     expect(task.steps).toHaveLength(2)
@@ -78,7 +78,7 @@ describe('addFirstStep — первый шаг цепочки', () => {
     expect(task.updated_at).toBe(T0)
   })
 
-  it('название проверяется до конфликта: пустое название при открытом шаге — title_required, не 409', () => {
+  it('название проверяется до конфликта: пустое название при текущем шаге — title_required, не 409', () => {
     const { task, fx } = openChain()
 
     try {
@@ -135,7 +135,7 @@ describe('advanceStep — завершение шага и следующий', 
     expect(moved.task.current_step?.id).toBe(moved.next.id)
   })
 
-  it('повторный ход ведёт цепочку дальше: выполненные идут подряд, открытый последний', () => {
+  it('повторный ход ведёт цепочку дальше: выполненные идут подряд, текущий последний', () => {
     const fx = fixture()
     const task = createTask({ title: 'Разобрать входящие' }, fx.deps)
     const first = addFirstStep(task, { title: 'Прочитать письмо' }, fx.deps)
@@ -250,7 +250,7 @@ describe('advanceStep — завершение шага и следующий', 
 })
 
 describe('undoAdvanceStep — отмена хода', () => {
-  it('возвращает шаг в открытое состояние и срезает следующий: updated_at — момент отмены', () => {
+  it('возвращает шаг в незавершённые и срезает следующий: updated_at — момент отмены', () => {
     const fx = fixture()
     const task = createTask({ title: 'Разобрать входящие' }, fx.deps)
     const first = addFirstStep(task, { title: 'Прочитать письмо' }, fx.deps)
@@ -296,7 +296,7 @@ describe('undoAdvanceStep — отмена хода', () => {
         code: 'next_step_completed',
       },
       {
-        name: 'открытый шаг — step_not_completed',
+        name: 'незавершённый шаг — step_not_completed',
         seed: (fx) => {
           const task = createTask({ title: 'Разобрать входящие' }, fx.deps)
           const first = addFirstStep(task, { title: 'Прочитать письмо' }, fx.deps)
@@ -349,7 +349,7 @@ describe('undoAdvanceStep — отмена хода', () => {
 })
 
 describe('updateStep — правка шага', () => {
-  it('переименовывает открытый шаг: updated_at двигается, started_at не трогается', () => {
+  it('переименовывает текущий шаг: updated_at двигается, started_at не трогается', () => {
     const { task, openId, fx } = chainWithDoneAndOpen()
     fx.clock.set(T2)
 

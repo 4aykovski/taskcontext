@@ -1,5 +1,5 @@
 /**
- * Шлюз над vault и индекс задач (ADR 0001, ADR 0009; контракт C4) —
+ * Шлюз над vault и индекс задач (ADR 0001, ADR 0009) —
  * единственное место, через которое интерфейс ходит к данным. Наружу:
  * фабрика шлюза поверх интерфейса хранилища, конверты прежнего API,
  * ошибка нарушенной записи и хранилище в памяти для тестов. Реализация
@@ -27,4 +27,4 @@ export type {
   TaskSort,
   TaskStatusCounts,
 } from './types'
-export { createUlidGenerator, decodeUlidTime } from './ulid'
+export { createUlidGenerator } from './ulid'

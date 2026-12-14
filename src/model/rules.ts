@@ -73,7 +73,7 @@ export function titleRule(value: string): BilingualText | null {
   return runes(trimmed) > LIMITS.title ? broken('title_max') : null
 }
 
-/** Цель задачи, до 2000: пустая законна. */
+/** Фокус задачи, до 2000: пустой законен. */
 export function focusRule(value: string): BilingualText | null {
   return lengthRule('focus_max', LIMITS.focus)(value)
 }

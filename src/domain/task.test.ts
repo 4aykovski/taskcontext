@@ -20,7 +20,7 @@ function freshTask(): { task: Task, fixture: Fixture } {
 }
 
 describe('createTask — создание задачи', () => {
-  it('строит документ: данные заявки, id из генератора, активный статус, времена от часов', () => {
+  it('строит документ: данные заявки, id из генератора, статус — в работе, времена от часов', () => {
     const fx = fixture()
 
     const task = createTask({
@@ -150,6 +150,19 @@ describe('updateTask — правка деталей', () => {
     expect(updated.deadline).toBeNull()
     expect(updated.updated_at).toBe(T1)
     expect(updated.created_at).toBe(T0)
+  })
+
+  it('теги копируются из заявки: правка массива на месте не меняет документ', () => {
+    const fx = fixture()
+    const tags = ['срочно']
+    const task = createTask({ title: 'Задача', tags }, fx.deps)
+    tags.push('дом')
+    expect(task.tags).toEqual(['срочно'])
+
+    const patch = ['раз']
+    const updated = updateTask(task, { tags: patch }, fx.deps)
+    patch.push('два')
+    expect(updated.tags).toEqual(['раз'])
   })
 
   it('полный патч заменяет все поля', () => {

@@ -7,7 +7,7 @@ import { cloneTask, withDerived } from './internal'
  * Цепочка шагов — перенос `AddFirstStep`/`Advance`/`UndoAdvance`/`UpdateStep`
  * из `KeepContext/core` `internal/model/task_steps.go` и правил заявки из
  * `internal/service/tasks/steps.go`. Каноническая форма: выполненные шаги
- * идут подряд с начала, за ними не более одного открытого — append и
+ * идут подряд с начала, за ними не более одного незавершённого — append и
  * срезание хвоста держат её сами собой.
  *
  * Правила заявки проверяются до поиска шага и конфликтов (порядок сервиса
@@ -25,7 +25,7 @@ export interface AdvanceResult {
   task: Task
   /** Шаг, завершённый этим ходом. */
   done: Step
-  /** Открытый шаг, открытый этим ходом — новый текущий. */
+  /** Шаг, названный этим ходом, — новый текущий. */
   next: Step
 }
 
@@ -105,7 +105,7 @@ export function advanceStep(task: Task, stepId: string, input: StepAdvanceReques
   return { task: withDerived(next), done, next: created }
 }
 
-/** Отменяет один ход завершения: шаг снова открыт, следующий срезан. */
+/** Отменяет один ход завершения: шаг снова незавершённый, следующий срезан. */
 export function undoAdvanceStep(task: Task, stepId: string, deps: DomainDeps): StepResult {
   const next = cloneTask(task)
 
@@ -118,7 +118,7 @@ export function undoAdvanceStep(task: Task, stepId: string, deps: DomainDeps): S
     throw new ConflictError('step_not_completed')
   }
 
-  // Отменяемый ход добавлял ровно одного открытого последователя;
+  // Отменяемый ход добавлял ровно одного незавершённого последователя;
   // завершённый последователь означает, что журнал ушёл дальше этого хода.
   const follower = next.steps[index + 1]
   if (follower !== undefined && follower.done) {
@@ -141,7 +141,7 @@ export function undoAdvanceStep(task: Task, stepId: string, deps: DomainDeps): S
   return { task: withDerived(next), step: restored }
 }
 
-/** Правит шаг: название — только открытому, описание — любому. */
+/** Правит шаг: название — только текущему, описание — любому. */
 export function updateStep(task: Task, stepId: string, patch: TaskStepUpdateRequest, deps: DomainDeps): StepResult {
   // Название хранится обрезанным, описание — как набрано (как в сервисе Go).
   const sent = patch.title === undefined ? patch : { ...patch, title: patch.title.trim() }

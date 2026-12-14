@@ -29,7 +29,7 @@ export function createTask(input: TaskCreateRequest, deps: DomainDeps): Task {
     title,
     focus: input.focus ?? '',
     category: input.category ? input.category : null,
-    tags: input.tags ?? [],
+    tags: input.tags === undefined ? [] : [...input.tags],
     deadline: input.deadline ? input.deadline : null,
     status: 'active',
     created_at: now,
@@ -81,7 +81,7 @@ export function updateTask(task: Task, patch: TaskUpdateRequest, deps: DomainDep
   }
 
   if (sent.tags !== undefined && !sameTags(next.tags, sent.tags)) {
-    next.tags = sent.tags
+    next.tags = [...sent.tags]
     changed = true
   }
 

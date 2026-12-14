@@ -31,13 +31,13 @@ import { parseTaskFile, serializeTaskFile } from '@/file'
 import { NotFoundError } from '@/model'
 import { sanitizeFileName, uniqueFileName } from './naming'
 import { buildFacets, buildListPage, buildStatusCounts, searchCards, splitSearchWords } from './query'
-import { baseName, joinPath, parentPath } from './storage'
+import { baseName, joinPath, normalizeFolder, parentPath } from './storage'
 import { TaskIndex } from './task-index'
 
 /**
  * Шлюз задач (ADR 0001: единственное место, через которое интерфейс ходит
- * к данным) — сигнатуры функций прежнего шлюза поверх `@/file` и `@/domain`
- * (контракт C4). Одна операция — один атомарный `process` файла задачи:
+ * к данным) — сигнатуры функций прежнего шлюза поверх `@/file` и `@/domain`.
+ * Одна операция — один атомарный `process` файла задачи:
  * прочитать, проверить разбор, применить доменную операцию с инжектированными
  * часами и генератором ULID, записать через сериализатор. Часы и
  * генератор — настоящие, из зависимостей плагина; папка новых задач
@@ -73,7 +73,7 @@ export interface TaskGatewayDeps {
   now: () => string
   /** Новый ULID в верхнем регистре. */
   nextId: () => string
-  /** Папка для новых файлов: читается на каждом создании задачи. */
+  /** Папка для новых файлов: читается на каждом создании задачи; хвостовые слэши нормализует шлюз. */
   getTasksFolder: () => string
 }
 
@@ -173,6 +173,19 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     return index.sync(path).then(notify)
   }
 
+  /** Документ по свежезаписанному файлу: индекс держит разбор последнего текста; сломанная запись отклоняется, файл не откатывается. */
+  function writtenDoc(taskId: string, path: string): Task {
+    const broken = index.brokenAt(path)
+    if (broken !== null) {
+      throw new BrokenTaskError(broken)
+    }
+    const doc = index.task(taskId)
+    if (doc === null) {
+      throw new NotFoundError(NOT_FOUND)
+    }
+    return doc
+  }
+
   // Обработчики отдают обещание: хранилище, которое умеет ждать (память в
   // тестах), разрешает операцию после догрузки; живой Obsidian — нет, там
   // догрузка ведёт себя как обычно.
@@ -231,11 +244,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
 
     notify(await index.sync(path))
 
-    const doc = index.task(taskId)
-    if (doc === null) {
-      throw new NotFoundError(NOT_FOUND)
-    }
-    return { value: value as R, doc }
+    return { value: value as R, doc: writtenDoc(taskId, path) }
   }
 
   async function requireDoc(taskId: string): Promise<Task> {
@@ -259,13 +268,15 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
       // Валидация заявки — доменная: ValidationError с картой полей уходит наружу.
       const doc = createTaskDomain(body, domain)
 
-      const folder = deps.getTasksFolder()
+      const folder = normalizeFolder(deps.getTasksFolder())
       const path = uniquePath(folder, doc.title, doc.id)
       await deps.storage.create(path, serializeTaskFile(doc, ''))
       await index.sync(path)
 
       // Название — имя файла: замена символов и суффикс могут поправить его.
-      return index.task(doc.id) ?? doc
+      // Ответ — то, что говорит записанный файл: вышла из записи сломанной —
+      // BrokenTaskError, а не документ из памяти.
+      return writtenDoc(doc.id, path)
     },
 
     async updateTask(id, body) {

@@ -53,7 +53,7 @@ export const FIELD_RULE_TEXTS: Record<FieldRuleKey, BilingualText> = {
     en: 'The title cannot be longer than 200 characters',
   },
   focus_max: {
-    ru: 'Цель не может быть длиннее 2000 символов',
+    ru: 'Фокус не может быть длиннее 2000 символов',
     en: 'The focus cannot be longer than 2000 characters',
   },
   category_max: {
@@ -155,7 +155,7 @@ export type ConflictCode
 export const CONFLICT_TEXTS: Record<ConflictCode, BilingualText> = {
   task_not_active: {
     ru: 'Завершить можно только задачу в работе',
-    en: 'Only an active task can be completed',
+    en: 'Only a task in progress can be completed',
   },
   task_not_completed: {
     ru: 'Вернуть в работу можно только завершённую задачу',
@@ -170,8 +170,8 @@ export const CONFLICT_TEXTS: Record<ConflictCode, BilingualText> = {
     en: 'Only an archived task can be unarchived',
   },
   open_step_exists: {
-    ru: 'Открытый шаг уже есть',
-    en: 'An open step already exists',
+    ru: 'Текущий шаг уже есть',
+    en: 'The current step already exists',
   },
   step_already_completed: {
     ru: 'Шаг уже завершён',
@@ -186,12 +186,12 @@ export const CONFLICT_TEXTS: Record<ConflictCode, BilingualText> = {
     en: 'The step is not completed',
   },
   relation_exists: {
-    ru: 'Такая связь между этими задачами уже есть.',
-    en: 'This relation between the tasks already exists.',
+    ru: 'Такая связь между этими задачами уже есть',
+    en: 'This relation between the tasks already exists',
   },
   epic_cycle: {
-    ru: 'Связь «эпик» не может замкнуть цикл.',
-    en: 'An epic relation cannot close a cycle.',
+    ru: 'Связь «эпик» не может замкнуть цикл',
+    en: 'An epic relation cannot close a cycle',
   },
 }
 

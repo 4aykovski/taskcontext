@@ -3,6 +3,7 @@ import type { BrokenTaskItem } from './types'
 import type { FileProblem, ParsedTaskFile } from '@/file'
 import type { BilingualText, Task } from '@/model'
 import { MARKER_KEY, MARKER_VALUE, parseTaskFile } from '@/file'
+import { parseFrontmatterKeyLine, parseScalarValue, splitFrontmatter } from '@/file/frontmatter'
 
 /**
  * Индекс задач: файлы с маркером (`taskcontext: task`), найденные через
@@ -23,6 +24,18 @@ export const DUPLICATE_ID_TEXT: BilingualText = {
 }
 
 const DUPLICATE_ID_PROBLEM: FileProblem = { place: { kind: 'key', key: 'id' }, text: DUPLICATE_ID_TEXT }
+
+/** Есть ли маркер задачи во frontmatter текста: заметки без маркера дальше не читаются. */
+function hasMarkerInText(source: string): boolean {
+  const { front } = splitFrontmatter(source.split(/\r?\n/))
+  if (front === null) {
+    return false
+  }
+  return front.some((line) => {
+    const parsed = parseFrontmatterKeyLine(line)
+    return parsed !== null && parsed.key === MARKER_KEY && parseScalarValue(parsed.value).value === MARKER_VALUE
+  })
+}
 
 /** Запись индекса по одному пути: документ или сломанный разбор. */
 interface Indexed {
@@ -61,6 +74,9 @@ function brokenEntryItem(entry: Indexed, duplicated: boolean): BrokenTaskItem {
 
 export class TaskIndex {
   private byPath = new Map<string, Indexed>()
+
+  /** Очереди перестроения по путям: чтения одного пути не переезжают друг друга. */
+  private queues = new Map<string, Promise<unknown>>()
 
   private readonly storage: TaskStorage
 
@@ -133,36 +149,28 @@ export class TaskIndex {
   // ——— перестроение ———
 
   /**
-   * Перечитывает один путь: маркер через кэш метаданных, документ — через
-   * `parseTaskFile`. Отвечает id, чьи записи изменились, — их получают
-   * подписчики.
+   * Перечитывает один путь: маркер через кэш метаданных или текст,
+   * документ — через `parseTaskFile`. Чтения одного пути выстраиваются
+   * в очередь — отставшее чтение не перезаписывает индекс более старым
+   * разбором. Отвечает id, чьи записи изменились, — их получают
+   * подписчики; перемен без перемен в тексте ответ пуст.
    */
-  async sync(path: string): Promise<string[]> {
-    const existing = this.byPath.get(path)
-    const before = existing === undefined ? null : entryId(existing)
+  sync(path: string): Promise<string[]> {
+    return this.enqueue(path, () => this.syncNow(path))
+  }
 
-    const entry = await this.parseEntry(path)
-    if (entry !== null) {
-      this.byPath.set(path, entry)
+  /** Нарушенная запись по пути: сломанный разбор или повтор id; null — путь чист или неизвестен. */
+  brokenAt(path: string): BrokenTaskItem | null {
+    const entry = this.byPath.get(path)
+    if (entry === undefined) {
+      return null
     }
-    else {
-      this.byPath.delete(path)
+    const id = entryId(entry)
+    const duplicated = id !== null && (this.idCounts().get(id) ?? 0) > 1
+    if (!entry.parsed.broken && !duplicated) {
+      return null
     }
-
-    const unchanged = existing !== undefined && entry !== null && sameParsed(existing.parsed, entry.parsed)
-    if (unchanged) {
-      return []
-    }
-
-    const affected = new Set<string>()
-    if (before !== null) {
-      affected.add(before)
-    }
-    const after = entry === null ? null : entryId(entry)
-    if (after !== null) {
-      affected.add(after)
-    }
-    return [...affected]
+    return brokenEntryItem(entry, duplicated)
   }
 
   /** Убирает путь из индекса и отвечает id, который этим путём был представлен. */
@@ -194,9 +202,16 @@ export class TaskIndex {
 
   // ——— внутреннее ———
 
+  /**
+   * Разбирает путь в запись. Тёплый кэш с разобранным frontmatter судит
+   * маркером без чтения файла. Кэша нет — холодный он, у файла нет свойств
+   * или Obsidian не смог их разобрать, — решает маркер в самом тексте: так
+   * файл, созданный секунду назад, виден без ожидания событий метаданных,
+   * а файл с непрочитанными свойствами не выпадает из индекса молча.
+   */
   private async parseEntry(path: string): Promise<Indexed | null> {
-    const marker = this.storage.cachedFrontmatter(path)?.[MARKER_KEY]
-    if (marker !== MARKER_VALUE) {
+    const cached = this.storage.cachedFrontmatter(path)
+    if (cached !== null && cached[MARKER_KEY] !== MARKER_VALUE) {
       return null
     }
 
@@ -204,8 +219,50 @@ export class TaskIndex {
     if (source === null) {
       return null
     }
+    if (cached === null && !hasMarkerInText(source)) {
+      return null
+    }
 
     return { path, parsed: parseTaskFile(source, path) }
+  }
+
+  /**
+   * Операции одного пути — в очередь: более поздняя начинается только после
+   * предыдущей, что бы ни ответило отставшее чтение.
+   */
+  private enqueue<T>(path: string, run: () => Promise<T>): Promise<T> {
+    const tail = (this.queues.get(path) ?? Promise.resolve()).then(run, run)
+    this.queues.set(path, tail.catch(() => {}))
+    return tail
+  }
+
+  private async syncNow(path: string): Promise<string[]> {
+    const entry = await this.parseEntry(path)
+    // Предыдущее состояние читается после разбора — по факту на момент
+    // записи: параллельная перестройка того же пути уже могла успеть.
+    const existing = this.byPath.get(path)
+    if (entry !== null) {
+      this.byPath.set(path, entry)
+    }
+    else {
+      this.byPath.delete(path)
+    }
+
+    const unchanged = existing !== undefined && entry !== null && sameParsed(existing.parsed, entry.parsed)
+    if (unchanged) {
+      return []
+    }
+
+    const affected = new Set<string>()
+    const before = existing === undefined ? null : entryId(existing)
+    if (before !== null) {
+      affected.add(before)
+    }
+    const after = entry === null ? null : entryId(entry)
+    if (after !== null) {
+      affected.add(after)
+    }
+    return [...affected]
   }
 
   private entriesWithId(id: string): Indexed[] {

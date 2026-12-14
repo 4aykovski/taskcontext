@@ -3,9 +3,10 @@ import type { DomainDeps } from './deps'
 /**
  * Фикстуры тестов домена: часы с передвигаемой стрелкой и
  * детерминированная последовательность id. Настоящие часы и ULID-генератор
- * инжектирует #7 (контракт C5); тестам важна определённость значений,
- * а не форма идентификатора — поэтому суффикс здесь простой счётчик
- * в Crockford-base32.
+ * приходят зависимостями от шлюза (#7); тестам важна определённость
+ * значений, а не форма идентификатора — поэтому суффикс здесь простой
+ * счётчик, закодированный по правилам id задачи (ADR 0009): цифры
+ * Crockford-base32 без I, L, O, U проходят `isTaskId`.
  */
 
 /** Начальный момент тестов и сдвиги от него на час — читаемые литералы. */
@@ -32,7 +33,21 @@ export function testClock(start: string): TestClock {
 }
 
 /** Префикс тестовых id: 20 символов Crockford-base32, как у ULID. */
-const ID_PREFIX = '01ARZ3NDEKTSV4RRFFQ6'
+export const ID_PREFIX = '01ARZ3NDEKTSV4RRFFQ6'
+
+/** Алфавит Crockford-base32 без I, L, O, U — как в генераторе ULID шлюза. */
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+
+/** id теста по номеру: префикс и счётчик в Crockford-base32 с ведущими нулями. */
+export function testId(value: number): string {
+  let suffix = ''
+  let rest = value
+  do {
+    suffix = CROCKFORD[rest % 32]! + suffix
+    rest = Math.floor(rest / 32)
+  } while (rest > 0)
+  return ID_PREFIX + suffix.padStart(6, '0')
+}
 
 /** Зависимости теста: часы со стрелкой и детерминированная последовательность id. */
 export interface Fixture {
@@ -48,7 +63,7 @@ export function fixture(clockStart = T0): Fixture {
   const deps: DomainDeps = {
     now: () => clock.now(),
     nextId: () => {
-      const id = `${ID_PREFIX}${issued.length.toString(32).toUpperCase().padStart(6, '0')}`
+      const id = testId(issued.length)
       issued.push(id)
       return id
     },

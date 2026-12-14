@@ -1,16 +1,11 @@
+import type { MemoryTaskStorage } from './memory-storage'
+import type { TaskStorage } from './storage'
 import type { Task } from '@/model'
 import { describe, expect, it } from 'bun:test'
+import { T0, T1, T2, T3, testId } from '@/domain/test-helpers'
 import { ConflictError, ValidationError } from '@/model'
 import { BrokenTaskError, createTaskGateway } from './gateway'
 import { createMemoryTaskStorage } from './memory-storage'
-
-/** Префикс тестовых id: 26 символов Crockford base32, как требует isTaskId. */
-const ID_PREFIX = '01ARZ3NDEKTSV4RRFFQ6'
-
-const T0 = '2026-12-06T10:00:00.000Z'
-const T1 = '2026-12-06T11:00:00.000Z'
-const T2 = '2026-12-06T12:00:00.000Z'
-const T3 = '2026-12-06T13:00:00.000Z'
 
 /** Обёртка шлюза над хранилищем в памяти с передвигаемой стрелкой часов. */
 async function makeGateway(options: {
@@ -27,7 +22,7 @@ async function makeGateway(options: {
     now: () => new Date(Date.parse(T0) + tick * 3_600_000).toISOString(),
     nextId: () => {
       tick += 1
-      return `${ID_PREFIX}${(tick + 2).toString(32).toUpperCase().padStart(6, '0')}`
+      return testId(tick + 2)
     },
     getTasksFolder: () => folder,
   })
@@ -91,6 +86,19 @@ function taskFile(overrides: {
 }
 
 const ids = (items: Array<{ id: string }>) => items.map(item => item.id)
+
+/** Хранилище-делегат над памятью: создание может портить текст записи — для проверок «что скажет файл». */
+function wrappedStorage(base: MemoryTaskStorage, corrupt?: (source: string) => string): TaskStorage {
+  return {
+    read: path => base.read(path),
+    process: (path, rewrite) => base.process(path, rewrite),
+    create: (path, source) => base.create(path, corrupt === undefined ? source : corrupt(source)),
+    rename: (path, newPath) => base.rename(path, newPath),
+    listMarkdownFiles: () => base.listMarkdownFiles(),
+    cachedFrontmatter: path => base.cachedFrontmatter(path),
+    subscribe: handlers => base.subscribe(handlers),
+  }
+}
 
 describe('Шлюз: создание и чтение', () => {
   it('создаёт файл в папке настроек с маркером и читает документ обратно', async () => {
@@ -166,6 +174,51 @@ describe('Шлюз: создание и чтение', () => {
     await gateway.createTask({ title: 'Вторая' })
 
     expect(storage.listMarkdownFiles()).toEqual(['Задачи/Первая.md', 'Другие/Вторая.md'])
+  })
+
+  it('папка с хвостовым слэшем работает как без него: суффикс « 2», один путь на задачу', async () => {
+    const { storage, gateway } = await makeGateway({ folder: 'TaskContext/' })
+
+    const first = await gateway.createTask({ title: 'Задача' })
+    const second = await gateway.createTask({ title: 'Задача' })
+
+    expect(second.title).toBe('Задача 2')
+    expect(storage.listMarkdownFiles().sort()).toEqual(['TaskContext/Задача 2.md', 'TaskContext/Задача.md'])
+    expect(await gateway.getTask(first.id).then(task => task.title)).toBe('Задача')
+    expect(await gateway.getTask(second.id).then(task => task.title)).toBe('Задача 2')
+    expect(gateway.listBrokenTasks()).toEqual([])
+  })
+
+  it('корень vault как папка: файлы лежат без папки', async () => {
+    const { storage, gateway } = await makeGateway({ folder: '/' })
+
+    const task = await gateway.createTask({ title: 'Корневая' })
+
+    expect(storage.listMarkdownFiles()).toEqual(['Корневая.md'])
+    expect(await gateway.getTask(task.id).then(doc => doc.title)).toBe('Корневая')
+  })
+
+  it('запись, из которой файл вышел сломанным, отклоняется BrokenTaskError без отката', async () => {
+    const base = createMemoryTaskStorage()
+    const gateway = await createTaskGateway({
+      storage: wrappedStorage(base, source => source.replace('status: active\n', '')),
+      now: () => T0,
+      nextId: () => testId(1),
+      getTasksFolder: () => 'Задачи',
+    })
+
+    const failure = await gateway.createTask({ title: 'Задача' }).catch((error: Error) => error)
+
+    expect(failure).toBeInstanceOf(BrokenTaskError)
+    if (failure instanceof BrokenTaskError) {
+      expect(failure.id).not.toBeNull()
+      expect(failure.problems.length).toBeGreaterThan(0)
+    }
+    // Файл не откатывается: он создан и числится нарушенным.
+    const text = await base.read('Задачи/Задача.md')
+    expect(text).toContain('taskcontext: task')
+    expect(text).not.toContain('status:')
+    expect(gateway.listBrokenTasks()).toHaveLength(1)
   })
 })
 
@@ -394,13 +447,34 @@ describe('Шлюз: индекс', () => {
     expect(await gateway.getTask('01ARZ3NDEKTSV4RRFFQ6G00001').then(task => task.title)).toBe('Первая')
   })
 
-  it('непрогретый кэш метаданных наполняется по metadataResolved', async () => {
+  it('непрогретый кэш: созданная задача сразу принимает шаг и читается', async () => {
+    const { gateway } = await makeGateway({ unresolved: true })
+
+    const created = await gateway.createTask({ title: 'Задача' })
+    const step = await gateway.createStep(created.id, 'Первый шаг')
+
+    expect(step.done).toBe(false)
+    expect((await gateway.getTask(created.id)).current_step?.title).toBe('Первый шаг')
+  })
+
+  it('непрогретый кэш: сломанный файл с маркером в тексте виден как нарушенный', async () => {
+    const { gateway } = await makeGateway({
+      files: { 'Задачи/Битая.md': taskFile({ id: '01ARZ3NDEKTSV4RRFFQ6G00044', status: 'bogus' }) },
+      unresolved: true,
+    })
+
+    const items = gateway.listBrokenTasks()
+    expect(items).toHaveLength(1)
+    expect(items[0].id).toBe('01ARZ3NDEKTSV4RRFFQ6G00044')
+  })
+
+  it('непрогретый кэш: индекс судит по маркеру в тексте, metadataResolved ничего не меняет', async () => {
     const { storage, gateway } = await makeGateway({
       files: { 'Задачи/Первая.md': taskFile({ id: '01ARZ3NDEKTSV4RRFFQ6G00001' }) },
       unresolved: true,
     })
 
-    expect((await gateway.listTasks({})).total).toBe(0)
+    expect((await gateway.listTasks({})).total).toBe(1)
 
     await storage.fireMetadataResolved()
 
@@ -556,7 +630,7 @@ describe('Шлюз: список, фасеты, счётчики', () => {
     return { ...handle, a, b, c }
   }
 
-  it('умолчания: активные, по времени изменения, страница 1 по 50', async () => {
+  it('умолчания: задачи в работе, по времени изменения, страница 1 по 50', async () => {
     const { a, b, gateway } = await seeded()
 
     const page = await gateway.listTasks({})
@@ -722,6 +796,120 @@ describe('Шлюз: подписка', () => {
 
     expect(seen).toHaveLength(1)
     expect(seen[0]?.focus).toBe('Правка руками')
+  })
+
+  it('две операции одновременно: в индексе финальное состояние файла и одно уведомление', async () => {
+    const { gateway } = await makeGateway()
+    const created = await gateway.createTask({ title: 'Задача' })
+
+    const seen: Array<Task | null> = []
+    gateway.subscribe(created.id, task => seen.push(task))
+
+    await Promise.all([
+      gateway.createNote(created.id, 'Первая заметка'),
+      gateway.createNote(created.id, 'Вторая заметка'),
+    ])
+
+    const doc = await gateway.getTask(created.id)
+    expect(doc.notes.map(note => note.text)).toEqual(['Первая заметка', 'Вторая заметка'])
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.notes.map(note => note.text)).toEqual(['Первая заметка', 'Вторая заметка'])
+  })
+
+  it('отставшее чтение не откатывает индекс: финал и уведомления — как в файле', async () => {
+    // Хранилище с отложенными чтениями: тест держит снимок и отпускает его,
+    // когда другая операция уже записала и проиндексировала финальный текст.
+    const files = new Map<string, string>()
+    const heldReads: Array<{ text: string | null, release: (text: string | null) => void }> = []
+    let holdNextRead = false
+    const { promise: readHeld, resolve: firstReadHeld } = Promise.withResolvers<void>()
+    const storage: TaskStorage = {
+      read: async (path) => {
+        const text = files.get(path) ?? null
+        if (holdNextRead) {
+          holdNextRead = false
+          const { promise, resolve } = Promise.withResolvers<string | null>()
+          heldReads.push({ text, release: resolve })
+          firstReadHeld()
+          return promise
+        }
+        return text
+      },
+      process: async (path, rewrite) => {
+        const source = files.get(path)
+        if (source === undefined) {
+          throw new Error(`vault: process: файл не найден — ${path}`)
+        }
+        const next = rewrite(source)
+        files.set(path, next)
+        return next
+      },
+      create: async (path, source) => {
+        if (files.has(path)) {
+          throw new Error(`vault: create: файл уже существует — ${path}`)
+        }
+        files.set(path, source)
+      },
+      rename: async (path, newPath) => {
+        const source = files.get(path)
+        if (source === undefined) {
+          throw new Error(`vault: rename: файл не найден — ${path}`)
+        }
+        files.delete(path)
+        files.set(newPath, source)
+      },
+      listMarkdownFiles: () => [...files.keys()].filter(path => path.endsWith('.md')),
+      cachedFrontmatter: () => null,
+      subscribe: () => () => {},
+    }
+    let issuedIds = 0
+    const nextIssuedId = () => {
+      issuedIds += 1
+      return testId(issuedIds)
+    }
+    const gateway = await createTaskGateway({
+      storage,
+      now: () => T0,
+      nextId: nextIssuedId,
+      getTasksFolder: () => 'Задачи',
+    })
+    const created = await gateway.createTask({ title: 'Задача' })
+
+    const seen: Array<Task | null> = []
+    gateway.subscribe(created.id, task => seen.push(task))
+
+    // Первая операция замирает на чтении; вторая успевает записать свежий
+    // текст. Как бы потом ни доезжали чтения, индекс обязан показать финал.
+    holdNextRead = true
+    const first = gateway.createNote(created.id, 'Первая заметка')
+    await readHeld
+    holdNextRead = true
+    const second = gateway.createNote(created.id, 'Вторая заметка')
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve()
+    }
+
+    if (heldReads.length === 2) {
+      // Чтения разошлись: свежее завершается первым, устаревшее — последним.
+      heldReads[1]!.release(heldReads[1]!.text)
+      await second
+      heldReads[0]!.release(heldReads[0]!.text)
+      await first
+    }
+    else {
+      // Очередь одного пути держит порядок чтений: отпускаем снимки по мере
+      // чтений, второе чтение снимает уже финальный текст файла.
+      heldReads[0]!.release(heldReads[0]!.text)
+      await first
+      for (const held of heldReads.splice(0)) {
+        held.release(held.text)
+      }
+      await second
+    }
+
+    expect((await gateway.getTask(created.id)).notes.map(note => note.text)).toEqual(['Первая заметка', 'Вторая заметка'])
+    expect(seen.at(-1)?.notes.map(note => note.text)).toEqual(['Первая заметка', 'Вторая заметка'])
+    expect(seen.filter(task => task !== null).map(task => task.notes.length)).toEqual([1, 2])
   })
 
   it('переименование файла доносит документ с новым названием', async () => {

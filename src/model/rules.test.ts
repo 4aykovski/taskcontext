@@ -64,8 +64,8 @@ describe('titleRule — название 1–200', () => {
   })
 })
 
-describe('focusRule — цель до 2000', () => {
-  it('пустая цель валидна', () => {
+describe('focusRule — фокус до 2000', () => {
+  it('пустой фокус валиден', () => {
     expect(focusRule('')).toBeNull()
   })
 

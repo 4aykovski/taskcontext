@@ -1,7 +1,7 @@
 /**
- * Хранилище под шлюзом (контракт C4): всё, что шлюзу нужно от vault, — в
+ * Хранилище под шлюзом: всё, что шлюзу нужно от vault, — в
  * одном небольшом интерфейсе. Две реализации: Obsidian (`Vault`,
- * `MetadataCache`, `FileManager` — тонкая проводка без своей логики) и
+ * `MetadataCache`, `FileManager`; своя логика — только `ensureFolder`) и
  * память для тестов, повторяющая семантику Obsidian (нормализованные пути,
  * process = «прочитал — изменил — записал», порядок событий). Шлюз не
  * импортирует `obsidian` — только этот интерфейс.
@@ -60,6 +60,12 @@ export interface TaskStorage {
 /** Склеивает папку и имя: корень vault «/» не удваивается. */
 export function joinPath(folder: string, name: string): string {
   return folder === '/' ? name : `${folder}/${name}`
+}
+
+/** Папка настроек без хвостовых слэшей: `TaskContext/` — `TaskContext`, пустая строка и `/` — корень vault. */
+export function normalizeFolder(folder: string): string {
+  const trimmed = folder.replace(/\/+$/, '')
+  return trimmed === '' ? '/' : trimmed
 }
 
 /** Папка пути: всё до последнего слэша; файл без папки лежит в корне. */
