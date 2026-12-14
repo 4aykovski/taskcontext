@@ -57,8 +57,9 @@ async function create(): Promise<void> {
   try {
     const task = await host.gateway.createTask(buildCreateRequest(values.value))
     open.value = false
-    // Вид задачи #13 сам ставит фокус в строку первого шага.
-    host.navigator.openTask(task.id)
+    // Открытие после создания: разовый запрос фокуса — вид задачи
+    // ставит фокус в строку первого шага при первом приходе документа.
+    host.navigator.openTask(task.id, { focusFirstStep: true })
     emit('created', task)
   }
   catch (cause) {

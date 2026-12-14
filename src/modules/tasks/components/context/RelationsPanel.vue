@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
 import type { RelationNavigator } from '../../composables/relation-form'
-import type { Task, TaskCard, TaskStatus } from '@/model'
+import type { Task, TaskCard } from '@/model'
 import { PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
-import { computed, inject, nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import { STATUS_BY_VALUE, STATUS_TABS } from '@/modules/summary/statuses'
+import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
 import { Button } from '@/shared/ui/button'
+import { interfaceLocale } from '../../composables/locale'
 import { neighborAfterRemoval } from '../../composables/neighbor'
 import { createRelationRemoval } from '../../composables/relation-delete'
 import { createRelationForm } from '../../composables/relation-form'
@@ -18,7 +21,7 @@ import {
   relationTypeLabel,
   showsDirection,
 } from '../../composables/relation-roles'
-import { RELATIONS_DEPS, relationsDepsOrDefault } from '../../composables/relations-deps'
+import { useRelationsDeps } from '../../composables/relations-deps'
 
 /**
  * Вкладка «Связи» (дизайн §2.4.3) — порт
@@ -28,10 +31,9 @@ import { RELATIONS_DEPS, relationsDepsOrDefault } from '../../composables/relati
  * документе сырое (`from_id`/`to_id`), роль выводит чистый
  * `relation-roles`; состояние и действия формы — композаблы, тестируемые
  * без DOM. Отказ создания — сообщением под формой; удаление — тостом с
- * отменой; клик по соседу открывает его задачу через навигатор (контракт
- * #11), без плагина — заглушка. Список обновляется подпиской шлюза, поэтому
- * компонент только читает пришедший документ. Встраивание пятой вкладкой —
- * тикет #13.
+ * отменой; клик по соседу открывает его задачу через навигатор (тикет
+ * #11). Список обновляется подпиской шлюза, поэтому компонент только
+ * читает пришедший документ. Встраивание пятой вкладкой — тикет #13.
  */
 const props = defineProps<{
   /** Документ задачи: связи читаются из него, текущая задача — цель исключается. */
@@ -40,28 +42,27 @@ const props = defineProps<{
   targets: TaskCard[]
 }>()
 
-const { gateway, navigator } = relationsDepsOrDefault(inject(RELATIONS_DEPS, null))
+/** Шлюз и навигатор из внедрения: вне вида вкладка не существует. */
+const { gateway, navigator } = useRelationsDeps()
 const nav: RelationNavigator = navigator
 
-/** Порядок групп целей и их подписи — по статусам сводки (§2.2 п. 2). */
-const TARGET_GROUPS: Array<{ status: TaskStatus, label: string }> = [
-  { status: 'active', label: 'Активные' },
-  { status: 'completed', label: 'Завершённые' },
-  { status: 'archived', label: 'Архив' },
-]
-
-/** Точка состояния и мета-подпись соседа в карточке связи. */
-const STATUS_META: Record<TaskStatus, { dot: string, meta: string }> = {
-  active: { dot: 'bg-primary', meta: '' },
-  completed: { dot: 'bg-success', meta: 'завершена' },
-  archived: { dot: 'bg-fg-3', meta: 'в архиве' },
-}
+/**
+ * Порядок групп целей и их подписи — единая таблица статусов сводки
+ * (`STATUS_TABS`, §2.2 п. 2): группировка формы и карточки связей не
+ * расходятся со сводкой. Подписи — единственное число статуса по
+ * глоссарию («В работе», «Завершена», «В архиве»).
+ */
+const TARGET_GROUPS = STATUS_TABS
 
 const targetElement = ref<HTMLSelectElement | null>(null)
 const deleteButtons = ref<Record<string, HTMLButtonElement | null>>({})
 
-const form = createRelationForm({ task: taskRef(), gateway })
-const removal = createRelationRemoval({ gateway })
+// Язык текстов ошибок — язык Obsidian (ADR 0008): запасного «ру» у
+// поверхностей нет, язык выбирает интерфейс.
+const locale = interfaceLocale()
+
+const form = createRelationForm({ task: taskRef(), gateway, locale })
+const removal = createRelationRemoval({ gateway, locale })
 
 function taskRef(): Ref<Task> {
   return computed(() => props.task)
@@ -78,8 +79,8 @@ const relationViews = computed(() => relations.value.map((relation) => {
     view,
     title: relationNeighbourTitle(relation),
     missing: isRelationMissing(relation),
-    meta: other === null ? '' : [other.category, STATUS_META[other.status].meta].filter(Boolean).join(' · '),
-    dot: other === null ? 'bg-fg-3' : STATUS_META[other.status].dot,
+    meta: other === null ? '' : [other.category, STATUS_BY_VALUE[other.status].meta].filter(Boolean).join(' · '),
+    dot: other === null ? 'bg-fg-3' : STATUS_BY_VALUE[other.status].dot,
     ariaLabel: relationDeleteLabel(relation),
   }
 }))
@@ -88,7 +89,7 @@ const relationViews = computed(() => relations.value.map((relation) => {
 const targetGroups = computed(() => TARGET_GROUPS
   .map(group => ({
     ...group,
-    items: props.targets.filter(candidate => candidate.status === group.status && candidate.id !== props.task.id),
+    items: props.targets.filter(candidate => candidate.status === group.value && candidate.id !== props.task.id),
   }))
   .filter(group => group.items.length > 0))
 
@@ -116,28 +117,27 @@ function setRoleButtonRef(source: boolean) {
   }
 }
 
-/** Стрелки ←/→ выбирают соседний тип и уводят туда фокус. */
+/** Стрелки ←/→ выбирают соседний тип и уводят туда фокус (roving tabindex). */
 function onTypeKeydown(event: KeyboardEvent): void {
-  const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-  if (delta === 0)
+  const next = arrowNeighbour(KIND_ORDER, form.type.value, event.key)
+  if (next === null)
     return
 
   event.preventDefault()
-
-  const index = KIND_ORDER.indexOf(form.type.value)
-  const next = KIND_ORDER[(index + delta + KIND_ORDER.length) % KIND_ORDER.length]!
   form.type.value = next
   typeButtons.value[next]?.focus()
 }
 
-/** Стрелки ←/→ переключают роль-направление и уводят туда фокус. */
+/** Порядок ролей-направлений: источник — текущая задача, затем сосед. */
+const ROLE_ORDER = [false, true] as const
+
+/** Стрелки ←/→ переключают роль-направление и уводят туда фокус (roving tabindex). */
 function onRoleKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')
+  const next = arrowNeighbour(ROLE_ORDER, form.currentIsSource.value, event.key)
+  if (next === null)
     return
 
   event.preventDefault()
-
-  const next = !form.currentIsSource.value
   form.currentIsSource.value = next
   roleButtons.value[String(next) as 'false' | 'true']?.focus()
 }
@@ -215,8 +215,8 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
 
                 <optgroup
                   v-for="group in targetGroups"
-                  :key="group.status"
-                  :label="group.label"
+                  :key="group.value"
+                  :label="group.single"
                 >
                   <option
                     v-for="candidate in group.items"

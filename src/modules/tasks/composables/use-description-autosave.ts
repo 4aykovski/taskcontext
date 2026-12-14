@@ -49,13 +49,13 @@ export interface DescriptionAutosaveOptions {
   /** Задача, чьей правке принадлежит сохранение: ключ реестра смывания. */
   taskId: string
 
-  /** Сохранение текста на сервере: шлюз `updateStep` с телом описания. */
+  /** Сохранение текста: шлюз `updateStep` с телом описания. */
   save: (text: string) => Promise<Step>
 
   /** Успешная отправка: наверх уходит сохранённый шаг. */
   onSaved?: (step: Step) => void
 
-  /** Конфликт `409`: документ перечитывается молча, правка снимается. */
+  /** Конфликт — документ меняли в другом месте: перечитывается молча, правка снимается. */
   onConflict?: () => void
 
   /** Язык текстов ошибок — язык Obsidian на момент открытия страницы. */
@@ -159,7 +159,7 @@ export function createDescriptionAutosave(options: DescriptionAutosaveOptions): 
       }
       catch (cause) {
         if (hasConflictCode(cause, 'step_already_completed')) {
-          // Решения оркестратора §2 п.7: на updateTaskStep конфликт `409`
+          // Решения оркестратора §2 п.7: на updateTaskStep конфликт
           // перечитывает документ молча — перечитанный документ снимает
           // локальную правку сам.
           if (pendingText === text)

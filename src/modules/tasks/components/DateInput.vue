@@ -28,7 +28,7 @@ import FormField from './FormField.vue'
 const props = defineProps<{
   /** Id поля: цель подписи `<label for>`. */
   id: string
-  /** Текст ошибки серверной валидации под полем. */
+  /** Текст ошибки правила поля под полем. */
   error?: string
 }>()
 

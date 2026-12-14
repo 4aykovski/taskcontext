@@ -1,5 +1,5 @@
 import type { WorkspaceLeaf } from 'obsidian'
-import type { InjectionKey, Ref, ShallowRef } from 'vue'
+import type { InjectionKey, ShallowRef } from 'vue'
 import type { Task } from '@/model'
 import type { TaskNavigator } from '@/navigation/navigator'
 import type { BrokenTaskError, TaskGateway } from '@/shared/data'
@@ -44,7 +44,7 @@ export interface TaskPageHost {
   /** Шлюз задач плагина: операции страницы и панелей. */
   gateway: TaskGateway
 
-  /** Молчаливое перечитывание документа (по кодам конфликтов из веб-спеки). */
+  /** Молчаливое перечитывание документа: конфликт — документ меняли в другом месте. */
   reload: () => Promise<void>
 
   /**
@@ -53,6 +53,13 @@ export interface TaskPageHost {
    * реестр получает ровно одну команду вида задачи на момент нажатия).
    */
   setNextStepRunner: (run: (() => void) | null) => void
+
+  /**
+   * Разовый фокус в строку первого шага (открытие задачи после создания,
+   * `focusFirstStep` в навигаторе): страница регистрирует исполнение, вид
+   * исполняет запрос при первом приходе документа.
+   */
+  setFirstStepFocusRunner: (run: (() => void) | null) => void
 }
 
 /** Ключ контекста страницы задачи: его provides вид при монтировании. */
@@ -72,6 +79,3 @@ export function useTaskPageHost(): TaskPageHost {
 export function useTaskGateway(): TaskGateway {
   return useTaskPageHost().gateway
 }
-
-/** Ссылка на реактивное значение без перерисовки потребителя. */
-export type HostRef<T> = Ref<T>

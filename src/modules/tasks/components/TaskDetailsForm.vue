@@ -2,7 +2,7 @@
 import type { Task } from '@/model'
 import type { TaskFormValues } from '@/modules/tasks/composables/create-request'
 import { PhCircleNotch } from '@phosphor-icons/vue'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useFormSuggestions } from '@/modules/tasks/composables/form-suggestions'
 import { isCancelShortcut, isSubmitShortcut } from '@/modules/tasks/composables/keyboard'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
@@ -44,15 +44,11 @@ const formElement = ref<HTMLFormElement | null>(null)
 onMounted(() => {
   // Вход в режим — фокус в поле «Название» (дизайн §2.4.4).
   formElement.value?.querySelector<HTMLInputElement>('#task-title')?.focus()
-  window.addEventListener('keydown', onKeydown)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
 })
 
 // Esc отменяет правку; пока запрос выполняется, игнорируется и страницу
-// не покидает (дизайн §3.5).
+// не покидает (дизайн §3.5). Слушатель — на элементе формы: собственный
+// слушатель `keydown` у окна один, он в `src/hotkeys` (AGENTS.md).
 function onKeydown(event: KeyboardEvent) {
   if (isCancelShortcut(event, submitting.value)) {
     event.preventDefault()
@@ -124,12 +120,13 @@ async function submit() {
       {{ props.task.title }}
     </h1>
 
-    <!-- novalidate: правила полей проверяет сервер, ошибки ложатся под поля. -->
+    <!-- novalidate: правила полей — в модели (@/model), ошибки ложатся под поля. -->
     <form
       ref="formElement"
       novalidate
       class="grid gap-4"
       aria-label="Детали задачи"
+      @keydown="onKeydown"
       @submit.prevent="submit()"
     >
       <TaskFormFields

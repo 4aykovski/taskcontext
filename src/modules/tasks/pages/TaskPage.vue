@@ -13,7 +13,7 @@ import { relationCount } from '@/modules/tasks/composables/relation-roles'
 import { errorText } from '@/modules/tasks/composables/task-errors'
 import { createTaskTransitions } from '@/modules/tasks/composables/task-transitions'
 import { createNextStepRunner } from '@/modules/tasks/composables/use-next-step-hotkey'
-import { createStepDraft, stepDraftState } from '@/modules/tasks/composables/use-step-draft'
+import { createStepDraft } from '@/modules/tasks/composables/use-step-draft'
 import { createTaskTabs, STEPS_TAB_ID } from '@/modules/tasks/composables/use-task-tabs'
 import Button from '@/shared/ui/button/Button.vue'
 import { WIDE_LAYOUT_KEY } from '@/views/wide-layout'
@@ -114,8 +114,8 @@ const draft = createStepDraft({
   alertHint: () => stepsSection.value?.alertHint(),
 })
 
-/** Состояние машины черновика: снимок для решения хоткея. */
-const draftState = stepDraftState()
+/** Состояние машины черновика страницы: снимок для решения хоткея. */
+const draftState = draft.state
 
 /**
  * Хоткей «Следующий шаг» (дизайн §3.5): `Ctrl/⌘+Enter` вне полей ввода
@@ -138,8 +138,18 @@ host.setNextStepRunner(createNextStepRunner({
   revealSteps,
 }))
 
+/**
+ * Открытие задачи после создания (навигатор, `focusFirstStep`): вид
+ * исполняет разовый запрос при первом приходе документа — фокус сразу в
+ * строку первого шага, мимо заголовка (дизайн §2.5).
+ */
+host.setFirstStepFocusRunner(() => {
+  void nextTick(() => stepsSection.value?.focusFirstStepInput())
+})
+
 onScopeDispose(() => {
   host.setNextStepRunner(null)
+  host.setFirstStepFocusRunner(null)
   draft.reset()
 })
 
@@ -217,7 +227,7 @@ function onNotFound() {
 
 <template>
   <div
-    class="grid gap-4 lg:gap-6"
+    class="@container grid gap-4 lg:gap-6"
   >
     <BackLink
       @open="host.navigator.openSummary()"
@@ -374,16 +384,18 @@ function onNotFound() {
         @not-found="onNotFound"
       />
 
-      <!-- Раскладка (дизайн §2.4): от 1024px — основная колонка и липкая
-           панель 340px; ниже — один столбец, вкладки под фокусом. Шаги и
-           панель — один экземпляр на обе раскладки: смена ширины не
-           перемонтирует ленту и черновики. -->
+      <!-- Раскладка (дизайн §2.4): от ширины ВИДА 1024px — основная колонка
+           и липкая панель 340px; ниже — один столбец, вкладки под фокусом.
+           Контейнерный запрос держит тот же порог, что и `wide` — его
+           меряет вид (`WIDE_LAYOUT_MIN_WIDTH`). Шаги и панель — один
+           экземпляр на обе раскладки: смена ширины не перемонтирует ленту
+           и черновики. -->
       <div
         v-if="!editing"
-        class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6"
+        class="grid gap-4 @min-[1024px]:grid-cols-[minmax(0,1fr)_340px] @min-[1024px]:items-start @min-[1024px]:gap-6"
       >
         <div
-          class="grid min-w-0 gap-4 lg:gap-6"
+          class="grid min-w-0 gap-4 @min-[1024px]:gap-6"
         >
           <!-- Узкая раскладка: вкладки «Шаги · контекст» под блоком фокуса,
                по умолчанию «Шаги» (`use-task-tabs`). -->

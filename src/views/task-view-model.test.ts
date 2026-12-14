@@ -134,7 +134,7 @@ describe('вид задачи: документ и состояния', () => {
     expect(model.loading.value).toBe(false)
   })
 
-  it('путь без задачи и без читаемого id — «не найдена»', async () => {
+  it('путь без задачи и без читаемого id — «не найдена», скелет снят', async () => {
     const { model } = await makeStand({ files: { 'Задачи/Заметка.md': '# Просто заметка\n' } })
 
     await model.setPath('Задачи/Заметка.md')
@@ -142,6 +142,8 @@ describe('вид задачи: документ и состояния', () => {
     expect(model.taskId.value).toBe('')
     expect(model.notFound.value).toBe(true)
     expect(model.task.value).toBeNull()
+    // Терминальное состояние: скелет «Загружаем задачу…» не остаётся навсегда.
+    expect(model.loading.value).toBe(false)
   })
 
   it('нарушенный файл с читаемым id: refresh отдаёт перечень проблем, документ пуст', async () => {
@@ -174,6 +176,8 @@ describe('вид задачи: документ и состояния', () => {
     expect(model.broken.value?.problems.length).toBeGreaterThan(0)
     expect(model.task.value).toBeNull()
     expect(model.notFound.value).toBe(false)
+    // Терминальное состояние: скелет не остаётся навсегда.
+    expect(model.loading.value).toBe(false)
   })
 
   it('починка нарушенного файла руками оживляет вид: подписка будит по прочитанному id', async () => {
@@ -237,6 +241,8 @@ describe('вид задачи: подписка на шлюз', () => {
 
     expect(model.task.value).toBeNull()
     expect(model.notFound.value).toBe(true)
+    // Терминальное состояние: скелет не остаётся навсегда.
+    expect(model.loading.value).toBe(false)
   })
 
   it('файл сломали руками: вид переходит в «структура нарушена», операции не пишут', async () => {
@@ -252,9 +258,29 @@ describe('вид задачи: подписка на шлюз', () => {
     expect(model.broken.value).toBeInstanceOf(BrokenTaskError)
     expect(model.task.value).toBeNull()
     expect(storage.writes()).toBe(before)
+    // Терминальное состояние: скелет не остаётся навсегда.
+    expect(model.loading.value).toBe(false)
 
     // Операция шлюза в нарушенную задачу отклоняется — интерфейсу нечего звать.
     await expect(gateway.advanceStep(TASK_ID, 'x', 'y')).rejects.toBeInstanceOf(BrokenTaskError)
+  })
+
+  it('файл сломали до нечитаемого id: «структура нарушена» по пути, скелет снят', async () => {
+    const broken = '---\ntaskcontext: task\nstatus: active\ncreated: x\nupdated: y\n---\n## Focus\n\ntext\n'
+    const stand = await makeStand({ files: { [TASK_PATH]: taskFile({}) } })
+    const { model, storage } = stand
+
+    await model.setPath(TASK_PATH)
+    expect(model.task.value).not.toBeNull()
+
+    await storage.put(TASK_PATH, broken)
+    await settle()
+
+    expect(model.taskId.value).toBe('')
+    expect(model.broken.value).not.toBeNull()
+    expect(model.task.value).toBeNull()
+    // Терминальное состояние: скелет не остаётся навсегда.
+    expect(model.loading.value).toBe(false)
   })
 
   it('переименование файла: путь вида обновляется, документ следует за id', async () => {
@@ -326,7 +352,7 @@ describe('вид задачи: заголовок вкладки и хоткей
     let runs = 0
 
     model.setActive(true)
-    model.setNextStepRunner(() => {
+    model.host().setNextStepRunner(() => {
       runs += 1
     })
 
@@ -334,7 +360,7 @@ describe('вид задачи: заголовок вкладки и хоткей
     command.run({} as never, { code: 'Enter', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, repeat: false })
     expect(runs).toBe(1)
 
-    model.setNextStepRunner(null)
+    model.host().setNextStepRunner(null)
     command.run({} as never, { code: 'Enter', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, repeat: false })
     expect(runs).toBe(1)
 
@@ -350,5 +376,55 @@ describe('вид задачи: заголовок вкладки и хоткей
 
     model.dispose()
     expect(registeredHotkeyCommands()).toHaveLength(0)
+  })
+})
+
+describe('вид задачи: разовый фокус первого шага', () => {
+  it('запрос из состояния вида: при первом приходе документа зовёт бегунок и съедается', async () => {
+    const { gateway, model } = await makeStand({ files: { [TASK_PATH]: taskFile({}) } })
+    let runs = 0
+    model.host().setFirstStepFocusRunner(() => {
+      runs += 1
+    })
+
+    model.requestFocusFirstStep()
+    await model.setPath(TASK_PATH)
+
+    expect(runs).toBe(1)
+
+    // Документ приходит снова по подписке (правка в «Как markdown») —
+    // запрос уже исполнен: фокус не повторяется.
+    await gateway.updateTask(TASK_ID, { title: 'Дизайн интерфейса v2' })
+    await settle()
+
+    expect(runs).toBe(1)
+  })
+
+  it('без запроса фокуса первый приход документа бегунок не зовёт', async () => {
+    const { model } = await makeStand({ files: { [TASK_PATH]: taskFile({}) } })
+    let runs = 0
+    model.host().setFirstStepFocusRunner(() => {
+      runs += 1
+    })
+
+    await model.setPath(TASK_PATH)
+
+    expect(runs).toBe(0)
+  })
+
+  it('dispose снимает бегунок фокуса: поздний документ его не зовёт', async () => {
+    const { model, storage } = await makeStand({ files: { [TASK_PATH]: taskFile({}) } })
+    let runs = 0
+    model.host().setFirstStepFocusRunner(() => {
+      runs += 1
+    })
+
+    model.requestFocusFirstStep()
+    model.dispose()
+
+    await storage.put(TASK_PATH, taskFile({ title: 'После dispose' }))
+    await settle()
+
+    expect(runs).toBe(0)
   })
 })

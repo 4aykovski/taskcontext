@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { MAX_TAGS } from './limits'
+import { LIMITS } from '@/model'
 import { tryAddTag } from './tags'
 
 describe('tryAddTag', () => {
@@ -21,14 +21,23 @@ describe('tryAddTag', () => {
     expect(tryAddTag([], '   ')).toBeNull()
   })
 
-  it('отбрасывает дубликат', () => {
+  it('отбрасывает дубликат без учёта регистра: правило модели одно (ADR 0009)', () => {
     expect(tryAddTag(['инфра'], 'инфра')).toBeNull()
+    expect(tryAddTag(['Инфра'], 'ИНФРА')).toBeNull()
   })
 
-  it('отбрасывает 21-й тег', () => {
-    const full = Array.from({ length: MAX_TAGS }, (_, i) => `тег-${i}`)
+  it('отбрасывает тег с пробелом: теги — по правилам тега Obsidian (ADR 0009)', () => {
+    expect(tryAddTag([], 'рабочий вопрос')).toBeNull()
+  })
+
+  it('отбрасывает тег без букв', () => {
+    expect(tryAddTag([], '2026')).toBeNull()
+  })
+
+  it('отбрасывает лишний тег сверх лимита модели', () => {
+    const full = Array.from({ length: LIMITS.tags }, (_, i) => `тег-${i}`)
 
     expect(tryAddTag(full, 'ещё-один')).toBeNull()
-    expect(tryAddTag(full.slice(0, MAX_TAGS - 1), 'двадцатый')).toEqual([...full.slice(0, MAX_TAGS - 1), 'двадцатый'])
+    expect(tryAddTag(full.slice(0, LIMITS.tags - 1), 'двадцатый')).toEqual([...full.slice(0, LIMITS.tags - 1), 'двадцатый'])
   })
 })

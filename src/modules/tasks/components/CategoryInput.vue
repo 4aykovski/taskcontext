@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PhCaretDown } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
-import { CATEGORY_MAX_LENGTH } from '@/modules/tasks/composables/limits'
+import { LIMITS } from '@/model'
 import { filterSuggestions } from '@/modules/tasks/composables/suggestion-filter'
 import Input from '@/shared/ui/input/Input.vue'
 import FormField from './FormField.vue'
@@ -17,7 +17,7 @@ import FormField from './FormField.vue'
 const props = defineProps<{
   /** Id поля: цель подписи `<label for>` и `aria-controls` списка. */
   id: string
-  /** Текст ошибки серверной валидации под полем. */
+  /** Текст ошибки правила поля под полем. */
   error?: string
   /** Существующие категории — имена из фасетов. */
   suggestions?: string[]
@@ -147,7 +147,7 @@ function onFocusout(event: FocusEvent): void {
           :aria-expanded="listOpen ? 'true' : 'false'"
           :aria-controls="suggestionsId"
           :aria-activedescendant="activeOptionId"
-          :maxlength="CATEGORY_MAX_LENGTH"
+          :maxlength="LIMITS.category"
           class="bg-surface-2 pr-9 dark:bg-surface-2"
           :aria-invalid="invalid || undefined"
           :aria-describedby="describedBy"

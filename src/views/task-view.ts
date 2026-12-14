@@ -67,8 +67,19 @@ export class TaskView extends TextFileView {
   /** Читает путь из setViewState — навигатор и перехват передают `state: { file }`. */
   override async setState(state: unknown, result: ViewStateResult): Promise<void> {
     let path: unknown
-    if (typeof state === 'object' && state !== null && 'file' in state)
-      path = state.file
+    let focus: unknown
+    if (typeof state === 'object' && state !== null) {
+      if ('file' in state)
+        path = state.file
+      if ('focus' in state)
+        focus = state.focus
+    }
+
+    // Разовый запрос навигатора (`focus: 'first-step'`, открытие задачи
+    // после создания): первый приход документа уводит фокус в строку
+    // первого шага. Восстановление раскладки его не несёт.
+    if (focus === 'first-step')
+      this.model.requestFocusFirstStep()
 
     if (typeof path === 'string')
       await this.model.setPath(path)

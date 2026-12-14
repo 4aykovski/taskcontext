@@ -8,13 +8,13 @@ import { hideToast, showToast } from '@/shared/ui/toast'
 import { errorText, hasConflictCode, OPERATION_FAILED_MESSAGE } from './task-errors'
 
 /**
- * Машина черновика завершения шага (тикет #24, эпик: состояние черновика —
- * на уровне модуля). Клик по кружку текущего шага переводит вид в «шаг
- * показан выполненным + пустая строка с кареткой», но на сервер ничего не
- * уходит: шаг завершается, только когда назван следующий. Черновик
- * привязан к `taskId` и `stepId` на момент клика — они захвачены
- * замыканием, поэтому поздний ответ и отмена правят ту задачу, для которой
- * черновик начат, а не открытую (образец — `task-transitions.ts`).
+ * Машина черновика завершения шага (тикет #24). Клик по кружку текущего
+ * шага переводит вид в «шаг показан выполненным + пустая строка с
+ * кареткой», но документ ничего не меняет: шаг завершается, только когда
+ * назван следующий. Черновик привязан к `taskId` и `stepId` на момент
+ * клика — они захвачены замыканием, поэтому поздний ответ и отмена правят
+ * ту задачу, для которой черновик начат, а не открытую (образец —
+ * `task-transitions.ts`).
  */
 
 /** Цель черновика: задача и шаг, застывшие на момент клика по кружку. */
@@ -23,16 +23,12 @@ export interface StepDraftTarget {
   stepId: string
 }
 
-// Модульное состояние: одно на приложение, переживает уход со страницы
-// (уход с маршрута отменяет черновик явным `reset`, перезагрузка — вместе
-// со всем состоянием модуля).
-const pending = shallowRef<StepDraftTarget | null>(null)
-
-const committing = ref(false)
-
-/** Черновик целиком: компоненты читают его через `readonly`. */
-export function stepDraftState(): { pending: Readonly<Ref<StepDraftTarget | null>>, committing: Readonly<Ref<boolean>> } {
-  return { pending: readonly(pending), committing: readonly(committing) }
+/** Состояние черновика своей страницы: снимки для хоткея и строки ввода. */
+export interface StepDraftState {
+  /** Цель черновика или null — черновика нет. */
+  readonly pending: Readonly<Ref<StepDraftTarget | null>>
+  /** Завершение отправляется. */
+  readonly committing: Readonly<Ref<boolean>>
 }
 
 /** Состояние страницы, с которым работает поток черновика. */
@@ -47,7 +43,7 @@ export interface StepDraftHost {
   routeId: () => string
   /** Применение обновлённого документа открытой задаче. */
   apply: (task: Task) => void
-  /** Перечитать документ задачи (после конфликта `409`). */
+  /** Перечитать документ задачи: конфликт — документ меняли в другом месте. */
   reload: () => Promise<void>
   /** Фокус в поле пустой строки черновика (после клика по кружку). */
   focusDraftInput: () => void
@@ -58,6 +54,8 @@ export interface StepDraftHost {
 }
 
 export interface StepDraftFlow {
+  /** Состояние своей страницы: у экземпляра — две вкладки не мешают друг другу. */
+  readonly state: StepDraftState
   /** Клик по кружку текущего шага: черновик без запроса, фокус в поле. */
   start: (stepId: string) => Promise<void>
   /**
@@ -96,8 +94,8 @@ const UNDO_LABEL = 'Отменить'
  * stepId и применяет ответ, только пока открытая страница показывает ту же
  * задачу — фокус на названии возвращённого шага. Кружок и название
  * принимают текущий вид сразу: черновика и отметки «сейчас» в документе
- * уже нет. Конфликт `409` перечитывает документ молча (решения §2 п.7) —
- * undo возможен только у той задачи, чей ход ещё последний; сеть — тост
+ * уже нет. Конфликт перечитывает документ молча — undo возможен только у
+ * той задачи, чей ход ещё последний; сеть — тост
  * с причиной. После тоста пути назад с экрана нет: единственная точка
  * отмены — действие тоста, и тост исполняет его один раз.
  */
@@ -142,6 +140,13 @@ async function undoAdvance(host: StepDraftHost, taskId: string, stepId: string):
  * задача, а отмена и `Esc` работают с шагом из черновика.
  */
 export function createStepDraft(host: StepDraftHost): StepDraftFlow {
+  // Состояние у экземпляра страницы: черновик одной вкладки не занимает
+  // машину другой, а `reset` и `dropIfNotCurrent` правят только свой
+  // черновик (уход со страницы снимает его явным `reset`).
+  const pending = shallowRef<StepDraftTarget | null>(null)
+
+  const committing = ref(false)
+
   async function start(stepId: string): Promise<void> {
     const task = host.task()
 
@@ -217,7 +222,7 @@ export function createStepDraft(host: StepDraftHost): StepDraftFlow {
     catch (cause) {
       if (hasConflictCode(cause, 'step_already_completed')) {
         // Шаг завершён в другом месте (другая вкладка): черновик
-        // сбрасывается, документ задачи перечитывается, сервер объясняет
+        // сбрасывается, документ задачи перечитывается, причина — текстом
         // тостом без действия (решения оркестратора §2 п.7).
         pending.value = null
 
@@ -284,5 +289,14 @@ export function createStepDraft(host: StepDraftHost): StepDraftFlow {
       pending.value = null
   }
 
-  return { start, commit, discard, escape, alertHint, reset, dropIfNotCurrent }
+  return {
+    state: { pending: readonly(pending), committing: readonly(committing) },
+    start,
+    commit,
+    discard,
+    escape,
+    alertHint,
+    reset,
+    dropIfNotCurrent,
+  }
 }

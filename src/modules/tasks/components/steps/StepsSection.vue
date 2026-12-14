@@ -9,7 +9,6 @@ import { withCreatedStep, withUpdatedStep } from '@/modules/tasks/composables/st
 import { stepsDoneLabel } from '@/modules/tasks/composables/steps-counter'
 import { errorText, hasConflictCode, OPERATION_FAILED_MESSAGE } from '@/modules/tasks/composables/task-errors'
 import { createFirstStepText } from '@/modules/tasks/composables/use-first-step-text'
-import { stepDraftState } from '@/modules/tasks/composables/use-step-draft'
 import { createStepDraftText } from '@/modules/tasks/composables/use-step-draft-text'
 import { useStepView } from '@/modules/tasks/composables/use-step-view'
 import { createViewSwitchSuppression } from '@/modules/tasks/composables/use-view-switch'
@@ -28,7 +27,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** Документ после применённого шага: страница заменяет свой. */
   applied: [task: Task]
-  /** Перечитать документ задачи (после конфликта `409`). */
+  /** Перечитать документ задачи: конфликт — документ меняли в другом месте. */
   reload: []
 }>()
 
@@ -47,7 +46,8 @@ const emit = defineEmits<{
  * секции и смену вида переживает. Секция только для чтения у завершённой
  * и архивной задачи: без пустой строки и кружка-кнопки, названия
  * и описания не редактируются; машина черновика неактивной задаче
- * черновик не открывает.
+ * черновик не открывает. Черновик — состояние своей страницы (#13):
+ * две вкладки задачи не занимают машину друг друга.
  */
 const gateway = useTaskGateway()
 
@@ -60,8 +60,8 @@ const firstStepInput = ref<InstanceType<typeof NextStepInput> | null>(null)
 
 const pending = ref(false)
 
-/** Модульное состояние черновика: цель (задача + шаг) или null. */
-const draftPending = stepDraftState().pending
+/** Состояние черновика страницы: цель (задача + шаг) или null. */
+const draftPending = computed(() => props.draft.state.pending.value)
 
 /** Модульная настройка вида: «Журнал» по умолчанию, выбор сохраняется. */
 const { view, setView } = useStepView()
@@ -124,7 +124,7 @@ const doneNewestFirst = computed(() => props.task.steps.filter(step => step.done
 /** Номер текущего шага: выполненные плюс один. */
 const stepNumber = computed(() => props.task.steps.filter(step => step.done).length + 1)
 
-/** Сколько шагов завершено на сервере: счётчик в заголовке. */
+/** Сколько шагов завершено в документе задачи: счётчик в заголовке. */
 const doneCount = computed(() => props.task.steps_done)
 
 /** Секция только для чтения у завершённой и архивной задачи. */
@@ -202,10 +202,10 @@ defineExpose({ focusDraftInput, focusCurrentTitle, alertHint, focusFirstStepInpu
 
 /**
  * Создаёт первый шаг: ответ применяется к документу чистой функцией,
- * фокус переходит на название нового текущего шага. Конфликт `409`
- * (открытый шаг уже есть — например, из другой вкладки) сбрасывает
- * черновик, перечитывает документ и объясняет тостом с сообщением
- * сервера; при сетевой ошибке введённый текст остаётся на экране.
+ * фокус переходит на название нового текущего шага. Конфликт (открытый
+ * шаг уже есть — например, из другой вкладки) сбрасывает черновик,
+ * перечитывает документ и объясняет тостом текстами модели; при сетевой
+ * ошибке введённый текст остаётся на экране.
  */
 async function onCreate(title: string) {
   if (pending.value)
@@ -218,7 +218,7 @@ async function onCreate(title: string) {
 
     emit('applied', withCreatedStep(props.task, step))
 
-    // Набор уехал на сервер: пустой строки больше нет, текст не хранится.
+    // Шаг записан в документ: пустой строки больше нет, текст не хранится.
     setFirstStepTitle('')
 
     // Карточка шага рисуется после применения документа — ждём кадр.
@@ -227,7 +227,7 @@ async function onCreate(title: string) {
   }
   catch (cause) {
     if (hasConflictCode(cause, 'open_step_exists')) {
-      // Черновик сбрасывается: названный шаг уже существует на сервере.
+      // Черновик сбрасывается: названный шаг уже записан другим ходом.
       // Текст стирается у обоих видов — хранилище секции одно.
       setFirstStepTitle('')
       emit('reload')
@@ -242,8 +242,8 @@ async function onCreate(title: string) {
 
 /**
  * Переименовывает шаг: ответ применяется к документу чистой функцией.
- * Конфликт `409` (решения §2 п.7) перечитывает документ молча — StepTitle
- * уже вернул прежний вид и фокус; сеть — тост, поле не теряет текст.
+ * Конфликт перечитывает документ молча — StepTitle уже вернул прежний вид
+ * и фокус; сеть — тост, поле не теряет текст.
  */
 async function onRename(stepId: string, title: string) {
   try {
@@ -264,7 +264,7 @@ function onStepSaved(step: Step) {
   emit('applied', withUpdatedStep(props.task, step))
 }
 
-/** Конфликт `409` автосохранения: документ перечитывается молча. */
+/** Конфликт автосохранения (документ меняли в другом месте): перечитывается молча. */
 function onStepConflict() {
   emit('reload')
 }

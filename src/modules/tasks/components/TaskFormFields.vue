@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TaskFormValues } from '@/modules/tasks/composables/create-request'
-import { FOCUS_MAX_LENGTH, TITLE_MAX_LENGTH } from '@/modules/tasks/composables/limits'
+import { LIMITS } from '@/model'
 import { cn } from '@/shared/lib/utils'
 import Input from '@/shared/ui/input/Input.vue'
 import Textarea from '@/shared/ui/textarea/Textarea.vue'
@@ -10,7 +10,7 @@ import FormField from './FormField.vue'
 import TagInput from './TagInput.vue'
 
 const props = defineProps<{
-  /** Тексты ошибок серверной валидации по именам полей. */
+  /** Тексты нарушенных правил полей по именам полей. */
   errors?: Record<string, string>
   /** Существующие категории для подсказок. */
   suggestions?: string[]
@@ -29,7 +29,7 @@ const emit = defineEmits<{
  * Поля форм задач (дизайн §2.4.1 и §2.5): Название, Фокус (цель),
  * Категория и Дедлайн в одной строке, Теги. Один шаблон для «Новой
  * задачи» и правки деталей; значения передаются объектом `v-model`,
- * ошибки сервера — картой по именам полей, подсказки категории — списком.
+ * ошибки правил — картой по именам полей, подсказки категории — списком.
  */
 const values = defineModel<TaskFormValues>({ required: true })
 
@@ -53,7 +53,7 @@ const fieldClass = 'bg-surface-2 dark:bg-surface-2'
         type="text"
         autocomplete="off"
         spellcheck="false"
-        :maxlength="TITLE_MAX_LENGTH"
+        :maxlength="LIMITS.title"
         :class="fieldClass"
         :aria-invalid="invalid || undefined"
         :aria-describedby="describedBy"
@@ -73,7 +73,7 @@ const fieldClass = 'bg-surface-2 dark:bg-surface-2'
       <Textarea
         id="task-focus"
         v-model="values.focus"
-        :maxlength="FOCUS_MAX_LENGTH"
+        :maxlength="LIMITS.focus"
         spellcheck="false"
         placeholder="Чего хотите достичь и как поймёте, что готово"
         :class="cn(fieldClass, 'min-h-24')"

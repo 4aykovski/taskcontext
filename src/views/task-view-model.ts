@@ -16,7 +16,7 @@ import { VIEW_TYPE_TASK } from './view-types'
  * текст Obsidian и монтирует интерфейс; вся проверяемая логика — здесь.
  *
  * Адрес страницы — путь файла: `taskIdForPath` даёт id поверх индекса
- * (C3), и подписка следует за id — переименование файла вид замечает
+ * шлюза, и подписка следует за id — переименование файла вид замечает
  * событием rename и переопределяет путь. Документ интерфейсу отдаёт только
  * шлюз: запись операции и правка руками в «Как markdown» приходят одной
  * подпиской, файл удалён — подписка зовёт с `null`, и вид переходит
@@ -72,6 +72,12 @@ export class TaskViewModel {
   /** Снятие регистрации хоткея; null — вкладка не активна. */
   private hotkeyUnregister: (() => void) | null = null
 
+  /** Разовый запрос фокуса первого шага: его ставит вид из состояния вида. */
+  private pendingFirstStepFocus = false
+
+  /** Бегунок фокуса в строку первого шага: его регистрирует страница. */
+  private firstStepFocusRun: (() => void) | null = null
+
   /** Контекст страницы задачи: строится один, вид provides его при монтировании. */
   private readonly pageHost: TaskPageHost
 
@@ -92,6 +98,9 @@ export class TaskViewModel {
       setNextStepRunner: (run) => {
         this.nextStepRun = run
       },
+      setFirstStepFocusRunner: (run) => {
+        this.firstStepFocusRun = run
+      },
     }
   }
 
@@ -100,9 +109,13 @@ export class TaskViewModel {
     return this.pageHost
   }
 
-  /** Действие хоткея «Следующий шаг»: его регистрирует страница. */
-  setNextStepRunner(run: (() => void) | null): void {
-    this.nextStepRun = run
+  /**
+   * Разовый запрос из состояния вида (`focus: 'first-step'`, открытие
+   * задачи после создания): первый приход документа уводит фокус в строку
+   * первого шага; перечитывания и подписка фокус не повторяют.
+   */
+  requestFocusFirstStep(): void {
+    this.pendingFirstStepFocus = true
   }
 
   /** Заголовок вкладки: название задачи, без документа — имя файла. */
@@ -151,6 +164,9 @@ export class TaskViewModel {
         this.showNotFound()
       }
 
+      // Ветка тоже завершается терминальным состоянием: скелет «Загружаем
+      // задачу…» не остаётся навсегда (удалённый или нечитаемый файл).
+      this.loading.value = false
       return
     }
 
@@ -210,6 +226,8 @@ export class TaskViewModel {
     this.refreshToken += 1
     this.setActive(false)
     this.nextStepRun = null
+    this.pendingFirstStepFocus = false
+    this.firstStepFocusRun = null
     this.resubscribe(null)
   }
 
@@ -242,6 +260,13 @@ export class TaskViewModel {
     this.broken.value = null
     this.notFound.value = false
     this.loadError.value = null
+
+    // Разовый запрос исполняется первым приходом документа и стирается:
+    // подписка и перечитывание фокус не повторяют.
+    if (this.pendingFirstStepFocus) {
+      this.pendingFirstStepFocus = false
+      this.firstStepFocusRun?.()
+    }
   }
 
   private showNotFound(): void {

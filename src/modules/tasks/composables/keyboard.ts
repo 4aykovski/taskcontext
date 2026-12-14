@@ -23,3 +23,19 @@ export function isSubmitShortcut(event: KeyPress): boolean {
 export function isCancelShortcut(event: Pick<KeyPress, 'key'>, busy: boolean): boolean {
   return event.key === 'Escape' && !busy
 }
+
+/**
+ * Сосед по радиогруппе с roving tabindex («Тип связи», роль-направление
+ * «Связей», `StatusTabs` сводки): стрелки ←/→ выбирают соседнее значение
+ * по кругу, прочие клавиши — `null`, обработчик события не тратит.
+ * Список значений — порядок раскладки; текущее значение берётся по
+ * indexOf, значения уникальны.
+ */
+export function arrowNeighbour<T>(values: readonly T[], current: T, key: string): T | null {
+  const delta = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0
+  if (delta === 0)
+    return null
+
+  const index = values.indexOf(current)
+  return values[(index + delta + values.length) % values.length] ?? null
+}

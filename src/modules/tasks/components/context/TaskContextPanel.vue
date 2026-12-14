@@ -76,8 +76,10 @@ watch(() => props.active, (value) => {
 </script>
 
 <template>
+  <!-- Липкость — от ширины вида, а не окна: контейнерный запрос держит
+       тот же порог 1024px, что и раскладка страницы (`WIDE_LAYOUT_MIN_WIDTH`). -->
   <section
-    class="flex min-h-0 flex-col rounded-[20px] border border-border bg-card lg:sticky lg:top-[80px] lg:max-h-[calc(100vh-104px)]"
+    class="flex min-h-0 flex-col rounded-[20px] border border-border bg-card @min-[1024px]:sticky @min-[1024px]:top-[80px] @min-[1024px]:max-h-[calc(100vh-104px)]"
     aria-label="Контекст задачи"
   >
     <div

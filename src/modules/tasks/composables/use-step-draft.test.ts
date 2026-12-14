@@ -12,7 +12,7 @@ import { setToastClock } from '@/shared/ui/toast/use-toast'
 import { OPERATION_FAILED_MESSAGE } from './task-errors'
 import { stepFixture, taskFixture } from './task-fixture'
 import { createDescriptionAutosave } from './use-description-autosave'
-import { createStepDraft, stepDraftState } from './use-step-draft'
+import { createStepDraft } from './use-step-draft'
 
 // Шлюз подменяется объектом: машина получает его через host.gateway —
 // тот же шов, что у страницы.
@@ -101,12 +101,30 @@ beforeEach(() => {
     throw new Error('undoAdvanceStep не замокан')
   })
   setToastClock(fakeTimerClock())
-
-  // Состояние черновика модульное: между тестами его снимает reset.
-  createStepDraft(makeHost().host).reset()
 })
 
 describe('черновик завершения (машина состояний)', () => {
+  it('черновик одной страницы не занимает машину другой: состояние у экземпляра', async () => {
+    const standA = makeHost()
+    const documentA = openChain()
+    standA.task.value = documentA
+    standA.routeId.value = documentA.id
+    const flowA = createStepDraft(standA.host)
+
+    const standB = makeHost()
+    const documentB = openChain()
+    standB.task.value = documentB
+    standB.routeId.value = documentB.id
+    const flowB = createStepDraft(standB.host)
+
+    await flowA.start(documentA.current_step!.id)
+    await flowB.start(documentB.current_step!.id)
+
+    // Две вкладки задачи: открытый черновик в A не мешает начать в B.
+    expect(flowA.state.pending.value).toEqual({ taskId: documentA.id, stepId: documentA.current_step!.id })
+    expect(flowB.state.pending.value).toEqual({ taskId: documentB.id, stepId: documentB.current_step!.id })
+  })
+
   it('клик по кружку открывает черновик: на сервер ничего не уходит, фокус в поле', async () => {
     const { host, task, routeId, calls } = makeHost()
     const document = openChain()
@@ -116,7 +134,7 @@ describe('черновик завершения (машина состояний
     const flow = createStepDraft(host)
     await flow.start(document.current_step!.id)
 
-    expect(stepDraftState().pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
+    expect(flow.state.pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
     expect(advanceStepMock).not.toHaveBeenCalled()
     expect(calls.focusDraftInput).toBe(1)
   })
@@ -130,12 +148,12 @@ describe('черновик завершения (машина состояний
     const flow = createStepDraft(host)
     await flow.start('01J2C3D4E5F6G7H8J9K0M1N2P9')
 
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
 
     await flow.start(document.current_step!.id)
     await flow.start(document.current_step!.id)
 
-    expect(stepDraftState().pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
+    expect(flow.state.pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
     expect(advanceStepMock).not.toHaveBeenCalled()
   })
 
@@ -150,7 +168,7 @@ describe('черновик завершения (машина состояний
       const flow = createStepDraft(host)
       await flow.start(document.current_step!.id)
 
-      expect(stepDraftState().pending.value).toBeNull()
+      expect(flow.state.pending.value).toBeNull()
       expect(calls.focusDraftInput).toBe(0)
       expect(advanceStepMock).not.toHaveBeenCalled()
     }
@@ -170,14 +188,14 @@ describe('черновик завершения (машина состояний
     const running = flow.commit('  Ответить на письмо  ')
 
     // Ответ ещё в полёте: черновик держится.
-    expect(stepDraftState().pending.value).not.toBeNull()
+    expect(flow.state.pending.value).not.toBeNull()
 
     hold.resolve(advanceResult(document))
     await running
     await flushMicrotasks()
 
     expect(advanceStepMock.mock.calls[0]).toEqual([document.id, document.current_step!.id, 'Ответить на письмо'])
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
     expect(calls.apply).toHaveLength(1)
     expect(task.value?.steps_done).toBe(1)
     expect(task.value?.current_step?.title).toBe('Ответить на письмо')
@@ -213,7 +231,7 @@ describe('черновик завершения (машина состояний
     await flow.commit('   ')
 
     expect(advanceStepMock).not.toHaveBeenCalled()
-    expect(stepDraftState().pending.value).not.toBeNull()
+    expect(flow.state.pending.value).not.toBeNull()
   })
 
   it('уход из пустого поля кликом или Tab отменяет черновик с тостом-объяснением', async () => {
@@ -226,7 +244,7 @@ describe('черновик завершения (машина состояний
     await flow.start(document.current_step!.id)
     flow.discard()
 
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
     expect(advanceStepMock).not.toHaveBeenCalled()
     expect(useToast().toast.value).toMatchObject({
       message: 'Шаг не завершён — следующий шаг не назван',
@@ -245,7 +263,7 @@ describe('черновик завершения (машина состояний
     flow.escape()
     await flushMicrotasks()
 
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
     expect(advanceStepMock).not.toHaveBeenCalled()
     expect(useToast().toast.value).toBeNull()
     expect(calls.focusCurrentTitle).toBe(1)
@@ -263,7 +281,7 @@ describe('черновик завершения (машина состояний
 
     expect(calls.alertHint).toBe(1)
     expect(advanceStepMock).not.toHaveBeenCalled()
-    expect(stepDraftState().pending.value).not.toBeNull()
+    expect(flow.state.pending.value).not.toBeNull()
   })
 
   it('уход с маршрута отменяет черновик без тоста', async () => {
@@ -276,7 +294,7 @@ describe('черновик завершения (машина состояний
     await flow.start(document.current_step!.id)
     flow.reset()
 
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
     expect(useToast().toast.value).toBeNull()
     expect(advanceStepMock).not.toHaveBeenCalled()
   })
@@ -295,7 +313,7 @@ describe('черновик завершения (машина состояний
     await flow.commit('Ответить на письмо')
     await flushMicrotasks()
 
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
     expect(calls.reload).toBe(1)
     expect(useToast().toast.value).toMatchObject({ message: 'Шаг уже завершён', actionLabel: null })
   })
@@ -312,7 +330,8 @@ describe('черновик завершения (машина состояний
     await flow.commit('Ответить на письмо')
     await flushMicrotasks()
 
-    expect(stepDraftState().pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
+    // Сеть недоступна: черновик остаётся на экране с набранным названием.
+    expect(flow.state.pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
     expect(calls.reload).toBe(0)
     expect(useToast().toast.value).toMatchObject({ message: OPERATION_FAILED_MESSAGE })
   })
@@ -342,7 +361,7 @@ describe('черновик завершения (машина состояний
     expect(calls.apply).toEqual([])
 
     // Черновик завершён на сервере: состояние машины снято.
-    expect(stepDraftState().pending.value).toBeNull()
+    expect(flow.state.pending.value).toBeNull()
   })
 
   it('тост успеха заменяет прежний тост и живёт 5 секунд на подменённых часах', async () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PhX } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
-import { TAG_MAX_LENGTH } from '@/modules/tasks/composables/limits'
+import { LIMITS } from '@/model'
 import { filterSuggestions } from '@/modules/tasks/composables/suggestion-filter'
 import { tryAddTag } from '@/modules/tasks/composables/tags'
 
@@ -103,7 +103,7 @@ function onKeydown(event: KeyboardEvent) {
         type="text"
         autocomplete="off"
         spellcheck="false"
-        :maxlength="TAG_MAX_LENGTH"
+        :maxlength="LIMITS.tag"
         placeholder="добавить тег"
         aria-label="Новый тег"
         class="h-7 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-fg-3"

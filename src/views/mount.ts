@@ -6,13 +6,12 @@ import { createPortalHost, PORTAL_TARGET_KEY } from './portal'
 import { WIDE_LAYOUT_KEY } from './wide-layout'
 
 /**
- * Монтирование Vue в вид (C6, решение спайка #3): корневой компонент без
- * роутера — раскладка контента без верхней панели «Поиск и команды» (в
- * Obsidian её заменяют команды и перехват открытия, ADR 0011), регион
- * тостов приложения. Экран вида — страница задачи (#13) или сводка (#14).
- * Порталы reka-ui уходят в контейнер вида (`./portal`), порог широкой
- * раскладки приходит снаружи — его меряет вид по своему контейнеру
- * (`./wide-layout`).
+ * Монтирование Vue в вид: корневой компонент без роутера — раскладка
+ * контента без верхней панели «Поиск и команды» (в Obsidian её заменяют
+ * команды и перехват открытия, ADR 0011), регион тостов приложения.
+ * Экран вида — страница задачи (#13) или сводка (#14). Порталы reka-ui
+ * уходят в контейнер вида (`./portal`), порог широкой раскладки приходит
+ * снаружи — его меряет вид по своему контейнеру (`./wide-layout`).
  */
 
 /** Опции монтирования: экран вида и реактивная ширина раскладки. */
@@ -40,7 +39,13 @@ export interface ViewMount {
 export function mountViewScreen(container: HTMLElement, options: ViewScreenOptions): ViewMount {
   container.classList.add(ROOT_CLASS)
 
+  // Порядок обязателен (решение спайка #3, регрессия — mount.test.ts):
+  // хост порталов — сосед корня Vue. `app.mount` очищает контейнер
+  // монтирования, поэтому хост внутри корня не пережил бы монтирование,
+  // а Teleport остался бы без цели.
   const portal = createPortalHost(container)
+  const vueRoot = document.createElement('div')
+  container.appendChild(vueRoot)
 
   const RootView = defineComponent({
     name: 'TaskContextViewRoot',
@@ -62,7 +67,7 @@ export function mountViewScreen(container: HTMLElement, options: ViewScreenOptio
 
   const app = createApp(RootView)
   options.extend?.(app)
-  app.mount(container)
+  app.mount(vueRoot)
 
   return {
     app,

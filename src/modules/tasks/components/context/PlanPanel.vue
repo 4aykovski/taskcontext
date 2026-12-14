@@ -34,7 +34,7 @@ const gateway = useTaskGateway()
 
 const editing = ref(false)
 
-/** Черновики пунктов: набранный текст не перебивается ответом сервера. */
+/** Черновики пунктов: набранный текст не перебивается пришедшим документом. */
 const drafts = reactive<Record<string, string>>({})
 
 /** Ошибки полей пунктов от `422`. */
@@ -149,7 +149,7 @@ function onItemInput(item: PlanItem, event: Event): void {
 
   const value = element.value.trim()
 
-  // Пустой пункт не уходит на сервер, прежний текст — no-op.
+  // Пустой пункт ничего не меняет, прежний текст — no-op.
   if (value === '' || value === item.text) {
     autosave.discard(item.id)
 
@@ -231,7 +231,7 @@ async function addItem(): Promise<void> {
 /**
  * Удаляет пункт local-first: очищенный или удалённый пункт исчезает из
  * документа сразу, запрос уходит следом, а неудача возвращает прежний
- * документ с тостом. Пункт, которого сервер уже не знает, остаётся убранным.
+ * документ с тостом. Пункт, которого больше нет в документе, остаётся убранным.
  */
 async function removeItem(item: PlanItem): Promise<void> {
   if (deleting.value)
@@ -255,7 +255,7 @@ async function removeItem(item: PlanItem): Promise<void> {
     await gateway.deletePlanItem(previous.id, item.id)
   }
   catch (cause) {
-    // Пункт уже исчез на сервере — локально его всё равно убираем.
+    // Пункт уже исчез из документа — локально его всё равно убираем.
     if (!isNotFoundError(cause)) {
       emit('applied', previous)
 

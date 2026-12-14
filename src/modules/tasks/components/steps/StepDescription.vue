@@ -3,6 +3,7 @@ import type { Step } from '@/model'
 import { PhCheck } from '@phosphor-icons/vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { isSubmitShortcut } from '@/modules/tasks/composables/keyboard'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useTaskGateway } from '@/modules/tasks/composables/page-host'
 import { createDescriptionAutosave } from '@/modules/tasks/composables/use-description-autosave'
 import { growTextarea } from './fit-textarea-height'
@@ -24,7 +25,7 @@ const emit = defineEmits<{
   toggle: []
   /** Шаг после успешного автосохранения: секция применяет его к документу. */
   saved: [step: Step]
-  /** Конфликт `409`: секция перечитывает документ молча. */
+  /** Конфликт — документ меняли в другом месте: секция перечитывает его молча. */
   conflict: []
 }>()
 
@@ -47,7 +48,7 @@ const textElement = ref<HTMLTextAreaElement | null>(null)
 
 const previewElement = ref<HTMLElement | null>(null)
 
-/** Локальный текст редактора; серверный приходит при раскрытии. */
+/** Локальный текст редактора; сохранённый приходит при раскрытии. */
 const draft = ref('')
 
 /** Полоса затемнения ставится только тексту, который правда обрезан. */
@@ -55,6 +56,8 @@ const clamped = ref(false)
 
 const autosave = createDescriptionAutosave({
   taskId: props.taskId,
+  // Язык тостов ошибок — язык Obsidian (ADR 0008), не запасной «ру».
+  locale: interfaceLocale(),
   save: text => gateway.updateStep(props.taskId, props.step.id, { description: text }),
   onSaved: step => emit('saved', step),
   onConflict: () => emit('conflict'),

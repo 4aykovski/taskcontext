@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { isCancelShortcut, isSubmitShortcut } from './keyboard'
+import { arrowNeighbour, isCancelShortcut, isSubmitShortcut } from './keyboard'
 
 /** Минимальный «нажатый ключ»: только то, что читают помощники. */
 function pressed(
@@ -24,6 +24,29 @@ describe('isSubmitShortcut', () => {
 
   it('Enter без Ctrl/⌘ — не отправка (перевод строки)', () => {
     expect(isSubmitShortcut(pressed('Enter'))).toBe(false)
+  })
+})
+
+describe('arrowNeighbour: радиогруппа с roving tabindex', () => {
+  it('стрелка вправо выбирает соседа, на последнем — по кругу', () => {
+    expect(arrowNeighbour(['epic', 'blocks', 'relates'], 'epic', 'ArrowRight')).toBe('blocks')
+    expect(arrowNeighbour(['epic', 'blocks', 'relates'], 'relates', 'ArrowRight')).toBe('epic')
+  })
+
+  it('стрелка влево — в обратную сторону, тоже по кругу', () => {
+    expect(arrowNeighbour(['epic', 'blocks', 'relates'], 'blocks', 'ArrowLeft')).toBe('epic')
+    expect(arrowNeighbour(['epic', 'blocks', 'relates'], 'epic', 'ArrowLeft')).toBe('relates')
+  })
+
+  it('прочие клавиши соседа не выбирают', () => {
+    expect(arrowNeighbour(['epic', 'blocks'], 'epic', 'Enter')).toBeNull()
+    expect(arrowNeighbour(['epic', 'blocks'], 'epic', 'ArrowDown')).toBeNull()
+  })
+
+  it('работает на паре ролей-булевых', () => {
+    expect(arrowNeighbour([false, true], false, 'ArrowRight')).toBe(true)
+    expect(arrowNeighbour([false, true], false, 'ArrowLeft')).toBe(true)
+    expect(arrowNeighbour([false, true], true, 'ArrowLeft')).toBe(false)
   })
 })
 

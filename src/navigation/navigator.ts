@@ -28,10 +28,16 @@ export interface NavigatorDeps {
 
 /** Интерфейс навигации: его потребляют виды (#13, #14) через `plugin.navigator`. */
 export interface TaskNavigator {
-  /** Открывает задачу по id: путь даёт шлюз; неизвестный id — ничего не меняет. */
-  openTask: (id: string, options?: { leaf?: WorkspaceLeaf }) => void
+  /**
+   * Открывает задачу по id: путь даёт шлюз; неизвестный id — ничего не
+   * меняет. `focusFirstStep` — разовый запрос вида «попасть в строку
+   * первого шага» (открытие задачи после создания); состояние вида несёт
+   * его значением `focus: 'first-step'`, поэтому восстановление раскладки
+   * его не повторяет.
+   */
+  openTask: (id: string, options?: { leaf?: WorkspaceLeaf, focusFirstStep?: boolean }) => void
   /** Открывает файл как вид задачи в выбранном листе по правилам вкладок. */
-  openTaskFile: (path: string, options?: { leaf?: WorkspaceLeaf }) => void
+  openTaskFile: (path: string, options?: { leaf?: WorkspaceLeaf, focusFirstStep?: boolean }) => void
   /** Открывает сводку (одна вкладка на окно); статус — вкладка статуса при первом открытии. */
   openSummary: (options?: { status?: TaskStatus }) => void
   /** «Как markdown»: помечает вкладку и переводит её в редактор с тем же файлом. */
@@ -102,7 +108,7 @@ function taskLeaf(app: App, path: string, optionLeaf?: WorkspaceLeaf): { leaf: W
 export function createNavigator(deps: NavigatorDeps): TaskNavigator {
   const { app, interceptor } = deps
 
-  function openTaskFile(path: string, options?: { leaf?: WorkspaceLeaf }): void {
+  function openTaskFile(path: string, options?: { leaf?: WorkspaceLeaf, focusFirstStep?: boolean }): void {
     const { leaf, alreadyOpen } = taskLeaf(app, path, options?.leaf)
     // Пометка «Как markdown» снимается: файл снова открывается видом задачи.
     interceptor.forgetMarkdownChoice(leaf)
@@ -111,7 +117,10 @@ export function createNavigator(deps: NavigatorDeps): TaskNavigator {
       return
     }
 
-    void leaf.setViewState({ type: VIEW_TYPE_TASK, state: { file: path }, active: true })
+    // Запрос фокуса — значение в состоянии вида: восстановление раскладки
+    // его не повторяет (getState вида его не пишет).
+    const focus = options?.focusFirstStep === true ? { focus: 'first-step' } : {}
+    void leaf.setViewState({ type: VIEW_TYPE_TASK, state: { file: path, ...focus }, active: true })
   }
 
   return {
