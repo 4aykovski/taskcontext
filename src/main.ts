@@ -1,7 +1,7 @@
 import type { TaskNavigator } from './navigation/navigator'
 import type { TaskContextSettings } from './settings'
 import type { TaskGateway } from '@/shared/data'
-import { normalizePath, Plugin } from 'obsidian'
+import { normalizePath, Plugin, TFile } from 'obsidian'
 import { formatTimestamp } from '@/file'
 import { createTaskGateway } from '@/shared/data'
 import { createObsidianTaskStorage } from '@/shared/data/obsidian-storage'
@@ -10,20 +10,21 @@ import { SummaryView } from '@/views/summary-view'
 import { TaskView } from '@/views/task-view'
 import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { createHotkeyListener } from './hotkeys/listener'
-import { isEditableTarget } from './modules/hotkeys/editable-target'
-import { registerNavigationCommands } from './navigation/commands'
+import { leafOfTaskFile, leafOfTaskViewFile, registerNavigationCommands } from './navigation/commands'
 import { OpenInterceptor } from './navigation/intercept'
 import { createNavigator } from './navigation/navigator'
-import { activeViewType, isTaskcontextViewActive } from './navigation/workspace'
+import { isTaskPath } from './navigation/task-file'
+import { activeViewType } from './navigation/workspace'
 import { DEFAULT_SETTINGS, resolveSettings } from './settings'
 import { TaskContextSettingTab } from './settings-tab'
 import './styles.css'
 
 /**
  * Плагин TaskContext: настройки, вкладка настроек, шлюз задач и навигация —
- * перехват открытия, навигатор поверх листов, команды Obsidian и один
- * слушатель хоткеев (ADR 0011). Виды среза 3 берут шлюз из `plugin.gateway`
- * и навигатор из `plugin.navigator`; оба доступны в консоли DevTools как
+ * перехват открытия, навигатор поверх листов, команды Obsidian, один
+ * слушатель хоткеев и точки входа — лента и контекстное меню файла (ADR
+ * 0011). Виды среза 3 берут шлюз из `plugin.gateway` и навигатор из
+ * `plugin.navigator`; оба доступны в консоли DevTools как
  * `app.plugins.plugins.taskcontext.gateway` / `.navigator`.
  */
 export default class TaskContextPlugin extends Plugin {
@@ -33,16 +34,16 @@ export default class TaskContextPlugin extends Plugin {
   /** Шлюз задач: строится в onload с хранилищем Obsidian, снимается в onunload. */
   gateway: TaskGateway | null = null
 
-  /** Навигатор поверх листов: единственный интерфейс переходов для видов (C1). */
+  /** Навигатор поверх листов: единственный интерфейс переходов для видов — листы виды не выбирают сами (ADR 0011). */
   navigator: TaskNavigator | null = null
 
   /** Перехват открытия файлов с маркером; ставится и снимается вместе с плагином. */
   private interceptor: OpenInterceptor | null = null
 
-  /** Открытые виды сводки: окно новой задачи открывает активный из них. */
+  /** Открытые виды сводки: окно новой задачи открывает один из них. */
   private summaryViews = new Set<SummaryView>()
 
-  /** Запрос окна новой задачи пришёл раньше смонтированной сводки — исполнится в её `onOpen`. */
+  /** Запрос окна новой задачи пришёл до создания вкладки сводки — исполнится в её `onOpen`. */
   private pendingNewTask = false
 
   /**
@@ -84,28 +85,49 @@ export default class TaskContextPlugin extends Plugin {
       onNewTask: () => this.openNewTask(),
     })
 
+    // Команды Obsidian (ADR 0008) — одна таблица в `commands.ts`: id и
+    // подписи у команд, профиля и тестов общие; клавиш по умолчанию нет.
     registerNavigationCommands(this, {
       navigator: this.navigator,
-      taskIdForPath: path => gateway.taskIdForPath(path),
       activeElement: () => document.activeElement,
+      openNewTask: () => this.openNewTask(),
     })
 
-    // «Создать задачу» (§2.5): командой Obsidian с клавишей по умолчанию
-    // Alt/⌥+N — у прочих команд TaskContext клавиш по умолчанию нет (ADR
-    // 0008), эта — исключение по тикету #14. Правило «когда молчать» общее.
-    this.addCommand({
-      id: 'new-task',
-      name: 'Создать задачу',
-      hotkeys: [{ modifiers: ['Alt'], key: 'N' }],
-      checkCallback: (checking: boolean) => {
-        if (!isTaskcontextViewActive(this.app) || isEditableTarget(document.activeElement))
-          return false
-
-        if (!checking)
-          this.navigator?.openNewTask()
-        return true
-      },
+    // Точки входа ADR 0011: иконка в ленте открывает сводку, контекстное
+    // меню файла с маркером предлагает те же пункты, что заголовок вида
+    // задачи, — «Как задача» и «Как markdown».
+    this.addRibbonIcon('layout-list', 'Открыть сводку', () => {
+      this.navigator?.openSummary()
     })
+
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu, file) => {
+        if (!(file instanceof TFile) || !isTaskPath(this.app, file.path))
+          return
+
+        menu.addItem((item) => {
+          item
+            .setTitle('Как задача')
+            .setIcon('square-kanban')
+            .onClick(() => {
+              // Активный markdown с этим файлом подменяется в той же вкладке.
+              const leaf = leafOfTaskFile(this.app, file)
+              this.navigator?.openTaskFile(file.path, leaf === undefined ? undefined : { leaf })
+            })
+        })
+
+        menu.addItem((item) => {
+          item
+            .setTitle('Как markdown')
+            .setIcon('file-text')
+            .onClick(() => {
+              // Вкладка вида задачи переводится своя; не открыт — новая вкладка.
+              const leaf = leafOfTaskViewFile(this.app, file.path) ?? this.app.workspace.getLeaf('tab')
+              this.navigator?.openMarkdown(leaf, file.path)
+            })
+        })
+      }),
+    )
 
     // Один слушатель хоткеев на плагин (§3.5): контекст — активный вид.
     this.registerDomEvent(window, 'keydown', createHotkeyListener({
@@ -114,12 +136,12 @@ export default class TaskContextPlugin extends Plugin {
     }))
 
     // Виды (ADR 0011): задача — файловый вид, один на файл; сводка — один
-    // на окно, состояние первого открытия несёт вкладку статуса.
+    // на окно, состояние первого открытия несёт вкладка статуса.
     this.registerView(VIEW_TYPE_TASK, leaf => new TaskView(leaf, this))
     this.registerView(VIEW_TYPE_SUMMARY, leaf => new SummaryView(leaf, this))
   }
 
-  /** Вид сводки сообщил об открытии: он кандидат на окно новой задачи. */
+  /** Вид сводки создан: он кандидат на окно новой задачи (команда и хоткей). */
   registerSummaryView(view: SummaryView): void {
     this.summaryViews.add(view)
   }
@@ -130,9 +152,11 @@ export default class TaskContextPlugin extends Plugin {
   }
 
   /**
-   * Окно новой задачи (§2.5): в смонтированной сводке — сразу в ней, иначе
-   * сводка открывается первой (одна вкладка на окно), и окно приходит в её
-   * `onOpen` — запрос переживает асинхронное создание вкладки.
+   * Окно новой задачи (§2.5): в активной сводке — сразу в ней; сводка,
+   * открытая в другой вкладке, активируется и окно открывается в ней —
+   * повторного `onOpen` у такой вкладки не будет. Вкладки сводки нет —
+   * она создаётся, и запрос переживает асинхронное создание: окно
+   * откроется в `onOpen` сводки.
    */
   openNewTask(): void {
     const active = this.app.workspace.activeLeaf
@@ -141,6 +165,13 @@ export default class TaskContextPlugin extends Plugin {
         view.requestNewTask()
         return
       }
+    }
+
+    const revealed = this.summaryViews.values().next()
+    if (revealed.done !== true) {
+      this.app.workspace.setActiveLeaf(revealed.value.leaf)
+      revealed.value.requestNewTask()
+      return
     }
 
     this.pendingNewTask = true

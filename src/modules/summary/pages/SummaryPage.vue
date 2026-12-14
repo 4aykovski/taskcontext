@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SummaryRestore } from '../composables/use-summary-view'
 import type { TaskCard, TaskStatus } from '@/model'
 import { PhArrowClockwise, PhCheckCircle, PhFunnel, PhPlus, PhSquaresFour, PhWarning } from '@phosphor-icons/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
@@ -8,9 +9,9 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { cardNumber } from '../card-number'
 import { BrokenTasks, EmptyState, ProfilePopover, SortSwitch, StatusTabs, SummaryFilters, TaskCard as TaskCardView } from '../components'
 import NewTaskModal from '../components/new-task/NewTaskModal.vue'
-import { afterListLoad } from '../composables/after-list-load'
 import { createCardTransitions } from '../composables/card-transitions'
 import { summaryListParams } from '../composables/list-params'
+import { createReturnRestore } from '../composables/return-restore'
 import { useProfileCounts } from '../composables/use-profile'
 import { useSlowFlag } from '../composables/use-slow-flag'
 import { useSummaryFacets } from '../composables/use-summary-facets'
@@ -87,9 +88,22 @@ function openCard(task: TaskCard): void {
   host.navigator.openTask(task.id)
 }
 
+/** Возврат на сводку (§2.1): запрос читается до загрузки списка и применяется после ответа. */
+const returnRestore = createReturnRestore({
+  takeRestore: view.takeRestore,
+  rememberLeave: view.rememberLeave,
+  apply: restoreToCard,
+  focusTitle: () => title.value?.focus(),
+})
+
 /** Загружает список и после попытки ставит фокус: на успехе — восстановление возврата, при падении — заголовок. */
 function loadList(): void {
-  void reload().then(() => afterListLoad(error, restoreAfterLoad, () => title.value?.focus()))
+  void returnRestore.load(error, () => reload())
+}
+
+/** Вкладка сводки снова активна: список перезагружается, возврат применяется; без возврата фокус не трогается. */
+function restoreOnReturn(): void {
+  void returnRestore.load(error, () => reload(), 'none')
 }
 
 /** Смена вкладки перезагружает список; фасеты следят за статусом сами. */
@@ -105,23 +119,19 @@ onMounted(() => {
     void profile.reload()
     void reload()
   })
+  // Возврат на сводку: страница перезагружает список и возвращает
+  // скролл и фокус ухода — вызов приходит из вида на active-leaf-change.
+  host.setReturnRestorer(restoreOnReturn)
   loadList()
 })
 
 onUnmounted(() => {
   host.setReloader(null)
+  host.setReturnRestorer(null)
 })
 
 /** Возвращает скролл и фокус после успешной загрузки: карточка возврата, если видна, иначе заголовок. */
-async function restoreAfterLoad(): Promise<void> {
-  const saved = view.takeRestore()
-
-  if (!saved) {
-    // Обычное открытие страницы: фокус на заголовке (дизайн §2.1).
-    title.value?.focus()
-    return
-  }
-
+async function restoreToCard(saved: SummaryRestore): Promise<void> {
   await nextTick()
   const viewport = host.viewport()
   if (viewport !== null)
@@ -376,11 +386,11 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
     </template>
   </EmptyState>
 
-  <!-- Пустой сегмент «Активные»: вся работа сделана или задач ещё нет. -->
+  <!-- Пустой сегмент «В работе»: вся работа сделана или задач ещё нет. -->
   <EmptyState
     v-else-if="items.length === 0 && view.state.value.status === 'active'"
     :icon="PhCheckCircle"
-    :heading="allDone ? 'Все задачи завершены' : 'Активных задач нет'"
+    :heading="allDone ? 'Все задачи завершены' : 'Нет задач в работе'"
   >
     <template
       #action

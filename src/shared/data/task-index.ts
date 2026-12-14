@@ -396,8 +396,9 @@ export class TaskIndex {
     }
   }
 
-  /** Обходит чистые файлы: тройки рёбер и связи каждой задачи — обе стороны с карточками соседей. */
+  /** Обходит чистые недублированные файлы: тройки рёбер и связи каждой задачи — обе стороны с карточками соседей. */
   private scanRelations(): { edges: IndexedRelation[], relations: Map<string, TaskRelation[]> } {
+    const counts = this.idCounts()
     const cleanIds = new Map<string, string>() // путь → id чистой задачи
     const cleanDocs = new Map<string, { path: string, doc: Task, relations: Record<RelationFileKey, FileRelationEntry[]> }>() // id → путь, документ и записи ключей связей
     for (const [path, entry] of this.byPath) {
@@ -406,7 +407,10 @@ export class TaskIndex {
         continue
       }
       const id = parsed.task.id
-      if (cleanIds.has(path) || cleanDocs.has(id)) {
+      // Дубль id нарушает оба файла (объявление индекса): ни ключей, ни
+      // рёбер от них — сосед по ссылке видит «задача удалена», а не карточку
+      // первого из двух файлов.
+      if ((counts.get(id) ?? 0) > 1 || cleanDocs.has(id)) {
         continue
       }
       cleanIds.set(path, id)

@@ -91,7 +91,8 @@ const navigatorCalls: Array<{ method: string, args: unknown[] }> = []
 const navigator = {
   openSummary: (...args: unknown[]) => navigatorCalls.push({ method: 'openSummary', args }),
   openTaskFile: (...args: unknown[]) => navigatorCalls.push({ method: 'openTaskFile', args }),
-  openLocalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openLocalGraph', args }),
+  openGlobalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openGlobalGraph', args }),
+  openNewTask: (...args: unknown[]) => navigatorCalls.push({ method: 'openNewTask', args }),
 } as unknown as TaskNavigator
 
 const registered: Command[] = []
@@ -100,24 +101,23 @@ const fakePlugin = {
   addCommand: (command: Command) => registered.push(command),
 } as unknown as Plugin
 
-/** id задач по путям: известный путь и неизвестный. */
+/** Путь файла задачи: активный файл с маркером и открытые виды. */
 const TASK_PATH = 'Задачи/Дизайн.md'
-const TASK_ID = '01JTEST00000000000000000001'
-const taskIdForPath = (path: string): string | null => (path === TASK_PATH ? TASK_ID : null)
 
 /** Регистрирует команды с элементом-подменой вместо document.activeElement. */
 function makeCommands(activeElement: EventTarget | null = null) {
   registered.length = 0
   registerNavigationCommands(fakePlugin, {
     navigator,
-    taskIdForPath,
     activeElement: () => activeElement,
+    openNewTask: () => navigatorCalls.push({ method: 'openNewTask', args: [] }),
   })
   const byId = new Map(registered.map(command => [command.id, command]))
   return {
     openSummary: byId.get('open-summary')!,
     openGraph: byId.get('open-graph')!,
     openTask: byId.get('open-task')!,
+    newTask: byId.get('new-task')!,
   }
 }
 
@@ -139,12 +139,12 @@ beforeEach(() => {
   navigatorCalls.length = 0
 })
 
-describe('Команды Obsidian (C5)', () => {
-  it('три команды с русскими подписями: сводка, граф, открыть как задачу', () => {
+describe('Команды Obsidian', () => {
+  it('четыре команды с русскими подписями: сводка, граф, как задачу, новая задача', () => {
     makeCommands()
 
-    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task'])
-    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу'])
+    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task'])
+    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу'])
   })
 
   it('open-summary: действует на виде задачи и на сводке, не в редактируемом поле', () => {
@@ -215,21 +215,41 @@ describe('Команды Obsidian (C5)', () => {
     expect(navigatorCalls).toEqual([])
   })
 
-  it('open-graph: на виде задачи с читаемым id открывает локальный граф по задаче', () => {
-    noteFile(TASK_PATH, true)
+  it('open-graph: на виде задачи открывает глобальный граф командой Obsidian', () => {
     const { openGraph } = makeCommands()
     setActive(VIEW_TYPE_TASK, TASK_PATH)
 
     expect(openGraph.checkCallback!(true)).toBe(true)
     expect(openGraph.checkCallback!(false)).toBe(true)
-    expect(navigatorCalls).toEqual([{ method: 'openLocalGraph', args: [TASK_ID] }])
+    expect(navigatorCalls).toEqual([{ method: 'openGlobalGraph', args: [] }])
   })
 
-  it('open-graph: на сводке без открытых видов задачи — не действует', () => {
+  it('open-graph: действует и на сводке — граф не привязан к файлу задачи', () => {
     const { openGraph } = makeCommands()
     setActive(VIEW_TYPE_SUMMARY)
 
-    expect(openGraph.checkCallback!(true)).toBe(false)
+    expect(openGraph.checkCallback!(true)).toBe(true)
+    expect(openGraph.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openGlobalGraph', args: [] }])
+  })
+
+  it('new-task: действует на видах TaskContext и зовёт окно новой задачи', () => {
+    const { newTask } = makeCommands()
+
+    setActive(VIEW_TYPE_SUMMARY)
+    expect(newTask.checkCallback!(true)).toBe(true)
+
+    navigatorCalls.length = 0
+    newTask.checkCallback!(false)
+    expect(navigatorCalls).toEqual([{ method: 'openNewTask', args: [] }])
+  })
+
+  it('new-task: вне видов TaskContext не действует', () => {
+    const { newTask } = makeCommands()
+    setActive('markdown')
+
+    expect(newTask.checkCallback!(true)).toBe(false)
+    expect(newTask.checkCallback!(false)).toBe(false)
     expect(navigatorCalls).toEqual([])
   })
 

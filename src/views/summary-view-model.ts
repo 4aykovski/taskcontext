@@ -41,6 +41,9 @@ export class SummaryViewModel {
   /** Действие перезагрузки страницы; null — страница ещё не смонтирована. */
   private reloader: (() => void) | null = null
 
+  /** Действие возврата на сводку; null — страница ещё не смонтирована. */
+  private returnRestorer: (() => void) | null = null
+
   /** Снятие подписки на перестроение индекса; null — подписки нет. */
   private unsubscribeAll: (() => void) | null = null
 
@@ -65,8 +68,12 @@ export class SummaryViewModel {
       viewport: deps.viewport,
       openBrokenFile: path => this.openBrokenFile(path),
       openNewTask: () => this.newTaskOpener?.(),
+      restoreReturn: () => this.restoreReturn(),
       setReloader: (run) => {
         this.reloader = run
+      },
+      setReturnRestorer: (run) => {
+        this.returnRestorer = run
       },
       setNewTaskOpener: (run) => {
         this.newTaskOpener = run
@@ -76,6 +83,15 @@ export class SummaryViewModel {
 
   /** Действие окна новой задачи: его регистрирует страница сводки. */
   private newTaskOpener: (() => void) | null = null
+
+  /**
+   * Вкладка сводки снова активна: страница перезагружает список и возвращает
+   * скролл и фокус ухода (§2.1). До монтирования страницы действия нет —
+   * первая активация вкладки проходит мимо.
+   */
+  restoreReturn(): void {
+    this.returnRestorer?.()
+  }
 
   /** Контекст страницы сводки: один объект на всю жизнь вида. */
   host(): SummaryPageHost {
@@ -108,6 +124,7 @@ export class SummaryViewModel {
     this.unregisterHotkey?.()
     this.unregisterHotkey = null
     this.reloader = null
+    this.returnRestorer = null
     this.newTaskOpener = null
   }
 

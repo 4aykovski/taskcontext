@@ -118,6 +118,35 @@ describe('SummaryViewModel — состояние вида сводки', () => 
     model.dispose()
   })
 
+  it('restoreReturn зовёт действие возврата, зарегистрированное страницей', () => {
+    const { gateway } = stubGateway()
+    const { navigator } = makeNavigator()
+    let restorations = 0
+    const model = new SummaryViewModel({
+      gateway,
+      navigator,
+      newTabLeaf: () => FAKE_LEAF,
+      viewport: () => null,
+      app: {} as never,
+      locale: () => 'ru',
+    })
+    model.host().setReturnRestorer(() => {
+      restorations += 1
+    })
+
+    // Вкладка снова активна: страница перезагружает список и возвращает
+    // скролл и фокус ухода (§2.1).
+    model.restoreReturn()
+    expect(restorations).toBe(1)
+
+    // Страница размонтирована: действие снято, возврат ничего не делает.
+    model.host().setReturnRestorer(null)
+    model.restoreReturn()
+    expect(restorations).toBe(1)
+
+    model.dispose()
+  })
+
   it('вкладка статуса от навигатора живёт в контексте страницы', () => {
     const { gateway } = stubGateway()
     const { navigator } = makeNavigator()

@@ -2,7 +2,7 @@ import type { ListLoader } from './composables/use-summary-tasks'
 import type { TaskNavigator } from '@/navigation/navigator'
 import type { TaskListParams } from '@/shared/data'
 import { registerHotkeyCommand } from '@/modules/hotkeys/registry'
-import { VIEW_TYPE_SUMMARY } from '@/views/view-types'
+import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { numberDigit, SUMMARY_NUMBER_COUNT } from './card-number'
 import { summaryListParams } from './composables/list-params'
 import { createOpenSummaryNumber } from './composables/open-summary-number'
@@ -38,9 +38,11 @@ export interface SummaryNumbersHotkeyDeps {
 /**
  * Регистрирует хоткей «задача из сводки» реестра единого слушателя (§3.5,
  * решение 4): память номеров и параметры вида — модульные экземпляры сводки,
- * поэтому порядок хоткея совпадает с порядком сетки по построению. Снятие —
- * закрытие вида сводки. Цифры молчат в редактируемых полях: у команды нет
- * `inEditable`, правило «когда молчать» одно на реестр.
+ * поэтому порядок хоткея совпадает с порядком сетки по построению. Цифры
+ * действуют в обоих видах TaskContext — сводке и странице задачи (§3.5:
+ * «с любого экрана», порядок держится до возврата на сводку); молчат в
+ * редактируемых полях: у команды нет `inEditable`, правило «когда молчать»
+ * одно на реестр. Снятие — закрытие вида сводки.
  */
 export function registerSummaryNumbersHotkey(deps: SummaryNumbersHotkeyDeps): () => void {
   const openSummaryNumber = createOpenSummaryNumber({
@@ -54,7 +56,7 @@ export function registerSummaryNumbersHotkey(deps: SummaryNumbersHotkeyDeps): ()
     id: 'open-summary-task',
     keys: [...NUMBER_BY_CODE.keys()],
     modifiers: 'primary',
-    viewTypes: [VIEW_TYPE_SUMMARY],
+    viewTypes: [VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK],
     run(navigator, event) {
       // К исполнению матчер пропускает только клавиши команды — код в таблице есть.
       void openSummaryNumber.open(navigator, NUMBER_BY_CODE.get(event.code)!)

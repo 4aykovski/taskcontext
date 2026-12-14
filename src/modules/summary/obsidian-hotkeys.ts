@@ -1,4 +1,5 @@
 import type { App } from 'obsidian'
+import { TASK_CONTEXT_COMMANDS } from '@/navigation/commands'
 
 /**
  * Назначенные хоткеи команд Obsidian для блока «Горячие клавиши» профиля
@@ -21,13 +22,14 @@ export interface HotkeyRow {
   keys: string[]
 }
 
-/** Команды TaskContext в профиле: id и подписи — как в палитре Obsidian. */
-const PROFILE_COMMANDS: ReadonlyArray<{ id: string, name: string }> = [
-  { id: 'taskcontext:open-summary', name: 'Открыть сводку' },
-  { id: 'taskcontext:open-graph', name: 'Открыть граф связей' },
-  { id: 'taskcontext:open-task', name: 'Открыть как задачу' },
-  { id: 'taskcontext:new-task', name: 'Создать задачу' },
-]
+/** id плагина: префикс команд в палитре Obsidian — `manifest.json`. */
+const PLUGIN_ID = 'taskcontext'
+
+/**
+ * Команды TaskContext в профиле: id и подписи — из таблицы команд
+ * (`src/navigation/commands.ts`), как в палитре Obsidian.
+ */
+const PROFILE_COMMANDS = TASK_CONTEXT_COMMANDS.map(({ id, name }) => ({ id: `${PLUGIN_ID}:${id}`, name }))
 
 /** Метки модификаторов: на Apple — символы, на остальных — слова. */
 function modifierLabel(modifier: string, apple: boolean): string | null {
@@ -83,22 +85,24 @@ export function formatHotkeys(hotkeys: readonly ObsidianHotkey[], apple: boolean
 /**
  * `App.hotkeysManager` не входит в публичные типы obsidian.d.ts — граница
  * чтения кастомных назначений (по образцу `src/navigation/app-commands.ts`):
- * менеджера нет — назначений нет, не ошибка страницы.
+ * менеджера нет — назначений нет, не ошибка страницы. Это единственный
+ * источник: у команд TaskContext клавиш по умолчанию нет (ADR 0008),
+ * назначение живёт в настройках Obsidian.
  */
 interface HotkeysManagerApi {
   customKeys?: Record<string, ObsidianHotkey[]>
 }
 
-/** Кастомные назначения команд Obsidian; менеджера нет — пусто. */
+/** Назначения пользователя командам Obsidian; менеджера нет — пусто. */
 function customHotkeys(app: App, commandId: string): ObsidianHotkey[] {
   const manager = (app as unknown as { hotkeysManager?: HotkeysManagerApi }).hotkeysManager
   return manager?.customKeys?.[commandId] ?? []
 }
 
 /**
- * Строки блока «Горячие клавиши» профиля: команды #11 и «Создать задачу»
- * с назначениями пользователя; без назначения — пустой список ключей,
- * подпись «не назначено» рисует компонент.
+ * Строки блока «Горячие клавиши» профиля: команды TaskContext с назначениями
+ * пользователя; без назначения — пустой список ключей, подпись «не назначено»
+ * рисует компонент.
  */
 export function profileHotkeyRows(app: App, apple: boolean): HotkeyRow[] {
   return PROFILE_COMMANDS.map(({ id, name }) => ({

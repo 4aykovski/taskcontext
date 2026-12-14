@@ -12,7 +12,7 @@ import { mountViewScreen } from './mount'
 import { SummaryViewModel } from './summary-view-model'
 import { VIEW_TYPE_SUMMARY } from './view-types'
 
-/** У сводки одна колонка — широкой раскладки §2.4 нет у страницы задачи; каркасу всегда false. */
+/** Каркас монтируется с широкой раскладкой выключенной: у сводки одна колонка (§2.2), раскладка §2.4 — только у страницы задачи. */
 const SUMMARY_WIDE: Readonly<Ref<boolean>> = readonly(ref(false))
 
 /**
@@ -40,7 +40,8 @@ export class SummaryView extends ItemView {
     if (plugin.gateway === null || plugin.navigator === null)
       throw new Error('taskcontext: вид сводки создан до загрузки шлюза плагина')
 
-    // Один на окно: плагин знает вид для команды «Создать задачу».
+    // Регистрируется в плагине: команда «Создать задачу» открывает окно
+    // в активной сводке через `requestNewTask()`.
     plugin.registerSummaryView(this)
 
     this.model = new SummaryViewModel({
@@ -100,10 +101,19 @@ export class SummaryView extends ItemView {
     })
 
     // Слежение и хоткей живут, пока вкладка открыта; запрос окна новой
-    // задачи, пришедший до монтирования, исполняется здесь.
+    // задачи, оставленный до создания вкладки, исполняется здесь.
     this.model.start()
     if (this.plugin.consumePendingNewTask())
       this.model.host().openNewTask()
+
+    // Возврат на сводку (§2.1): вкладка снова активна — страница
+    // перезагружает список и возвращает скролл и фокус ухода. Реставратор
+    // появляется со страницей: первая активация вкладки прошла до
+    // монтирования и событием сюда не попадает.
+    this.registerEvent(this.app.workspace.on('active-leaf-change', (active) => {
+      if (active === this.leaf)
+        this.model.restoreReturn()
+    }))
   }
 
   override async onClose(): Promise<void> {

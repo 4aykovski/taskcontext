@@ -6,7 +6,7 @@ import { registeredHotkeyCommands } from '@/modules/hotkeys/registry'
 import { fakeTimerClock } from '@/shared/lib/clock.test-helpers'
 import { hideToast, useToast } from '@/shared/ui/toast'
 import { setToastClock } from '@/shared/ui/toast/use-toast'
-import { VIEW_TYPE_SUMMARY } from '@/views/view-types'
+import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { NUMBER_BY_CODE, registerSummaryNumbersHotkey } from './hotkeys'
 
 /** Открытые навигатором задачи — записи вызовов читают тесты. */
@@ -99,13 +99,15 @@ describe('registerSummaryNumbersHotkey — команда «задача из с
     expect(NUMBER_BY_CODE.get('DigitK')).toBeUndefined()
   })
 
-  it('команда в реестре: модификатор primary, вид — только сводка', async () => {
+  it('команда в реестре: модификатор primary, виды — сводка и страница задачи', async () => {
     const { unregister } = setup()
 
     const command = registeredHotkeyCommands().find(entry => entry.id === 'open-summary-task')
     expect(command).toBeDefined()
     expect(command?.modifiers).toBe('primary')
-    expect(command?.viewTypes).toEqual([VIEW_TYPE_SUMMARY])
+    // Дизайн §3.5: цифры открывают задачу с любого экрана — и на странице
+    // задачи тоже, по последнему показанному списку.
+    expect(command?.viewTypes).toEqual([VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK])
     expect(command?.inEditable).toBeUndefined()
 
     unregister()
@@ -129,10 +131,15 @@ describe('registerSummaryNumbersHotkey — команда «задача из с
     expect(matchHotkey(event, context(true), registeredHotkeyCommands())).toBeNull()
   })
 
-  it('цифры молчат вне вида сводки', () => {
+  it('цифры действуют на странице задачи и молчат вне видов TaskContext', () => {
     setup()
     const event = keyEvent('Digit2', { ctrlKey: true })
-    expect(matchHotkey(event, context(false, 'taskcontext-task'), registeredHotkeyCommands())).toBeNull()
+
+    // Страница задачи — тоже вид TaskContext: номер открывает задачу.
+    expect(matchHotkey(event, context(false, VIEW_TYPE_TASK), registeredHotkeyCommands())?.id).toBe('open-summary-task')
+
+    // Посторонний вид — молчание.
+    expect(matchHotkey(event, context(false, 'markdown'), registeredHotkeyCommands())).toBeNull()
   })
 
   it('Shift+цифра не совпадает — строгие модификаторы', () => {

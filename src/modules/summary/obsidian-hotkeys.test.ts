@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'bun:test'
-import { formatHotkeys, profileHotkeyRows } from './obsidian-hotkeys'
+import { describe, expect, it, mock } from 'bun:test'
+
+// Таблица команд живёт в navigation/commands.ts, который типами пользуется
+// obsidian: в bun у пакета только типы — модуль подменяется до первой
+// загрузки, тестируемые модули импортируются динамически (AGENTS.md).
+mock.module('obsidian', () => ({
+  // Ровно то, что грузится таблицей команд: FileView — commands.ts,
+  // TFile — task-file.ts, WorkspaceLeaf — типы листа в navigator.ts.
+  FileView: class MockFileView {},
+  TFile: class MockTFile {},
+  WorkspaceLeaf: class MockWorkspaceLeaf {},
+}))
+
+// Динамический импорт обязателен: подмена модуля должна отработать до загрузки.
+const { TASK_CONTEXT_COMMANDS } = await import('@/navigation/commands')
+const { formatHotkeys, profileHotkeyRows } = await import('./obsidian-hotkeys')
 
 describe('formatHotkeys — метки назначений Obsidian', () => {
   it('на Apple модификаторы символами, буквы заглавными', () => {
@@ -20,19 +34,22 @@ describe('formatHotkeys — метки назначений Obsidian', () => {
 })
 
 describe('profileHotkeyRows — строки блока «Горячие клавиши»', () => {
-  it('четыре команды TaskContext, без менеджера — «не назначено»', () => {
+  it('команды профиля — таблица команд, без менеджера — «не назначено»', () => {
     const rows = profileHotkeyRows({} as never, false)
 
-    expect(rows.map(row => row.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу'])
+    // Имена — из таблицы команд: профиль и палитра Obsidian не расходятся.
+    expect(rows.map(row => row.name)).toEqual(TASK_CONTEXT_COMMANDS.map(command => command.name))
     expect(rows.every(row => row.keys.length === 0)).toBe(true)
   })
 
-  it('кастомные назначения из hotkeysManager читаются по полному id', () => {
+  it('назначения читаются только из customKeys: у команд клавиш по умолчанию нет', () => {
     const app = {
       hotkeysManager: {
         customKeys: {
           'taskcontext:open-summary': [{ modifiers: ['Mod'], key: 's' }],
-          'taskcontext:new-task': [{ modifiers: ['Alt'], key: 'N' }],
+          // Пользователь сам назначил «Создать задачу» — дефолтов
+          // у команд нет (ADR 0008), это его выбор в настройках Obsidian.
+          'taskcontext:new-task': [{ modifiers: ['Mod'], key: 'n' }],
         },
       },
     } as never
@@ -40,6 +57,6 @@ describe('profileHotkeyRows — строки блока «Горячие кла�
     const rows = profileHotkeyRows(app, false)
     expect(rows[0]!.keys).toEqual(['Ctrl S'])
     expect(rows[1]!.keys).toEqual([])
-    expect(rows[3]!.keys).toEqual(['Alt N'])
+    expect(rows[3]!.keys).toEqual(['Ctrl N'])
   })
 })

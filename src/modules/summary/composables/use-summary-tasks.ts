@@ -8,7 +8,7 @@ import { useSummaryNumbers } from './use-summary-numbers'
 /** Размер страницы: шлюз отдаёт по 50 (§7.3), сводка догружает до total. */
 const PAGE_SIZE = 50
 
-/** Активные задачи свежим изменением — состояние по умолчанию. */
+/** Задачи в работе свежим изменением — состояние по умолчанию. */
 const DEFAULT_PARAMS: TaskListParams = { status: 'active', sort: 'updated' }
 
 /**

@@ -648,6 +648,37 @@ describe('Шлюз: индекс', () => {
     await gateway.completeTask('01ARZ3NDEKTSV4RRFFQ6G00045')
   })
 
+  it('дубль id не даёт рёбер и карточки соседа — обе стороны нарушены', async () => {
+    const { storage, gateway } = await makeGateway()
+    const a = await gateway.createTask({ title: 'Альфа' })
+    const b = await gateway.createTask({ title: 'Бета' })
+    // Связи с обеих сторон: ребро «связана с» держит файл Альфы, ребро
+    // «эпик» держит файл Беты — Бета — подзадача Альфы (ключ на хранящей
+    // стороне, ADR 0010).
+    await gateway.createRelation(a.id, { target_id: b.id, type: 'relates', current_is_source: true })
+    await gateway.createRelation(b.id, { target_id: a.id, type: 'epic', current_is_source: false })
+
+    // Второй файл с id Беты: оба файла дубля нарушены.
+    await storage.put('Другие/Бета 2.md', taskFile({ id: b.id, title: 'Бета 2' }))
+
+    const broken = gateway.listBrokenTasks()
+    expect(broken.map(item => item.title).sort()).toEqual(['Бета', 'Бета 2'])
+    expect(broken.every(item => item.id === b.id)).toBe(true)
+    expect(gateway.getTask(b.id)).rejects.toThrow(BrokenTaskError)
+
+    // Рёбра — только от чистых задач: ребро Альфы осталось со сырой
+    // стороной ссылки, ребро Беты исчезло вместе с её чистотой.
+    const relations = await gateway.listRelations()
+    expect(relations.items).toHaveLength(1)
+    expect(relations.items[0]!.from_id).toBe(a.id)
+    expect(relations.items[0]!.to_id).toBe('Бета')
+
+    // Сосед видит «задача удалена», а не карточку продублированной задачи.
+    const alpha = await gateway.getTask(a.id)
+    expect(alpha.relations).toHaveLength(1)
+    expect(alpha.relations[0]!.other).toBeNull()
+  })
+
   it('правка сломанного файла отклоняется с перечнем проблем, файл не трогается', async () => {
     const { storage, gateway } = await makeGateway()
     const created = await gateway.createTask({ title: 'Задача' })

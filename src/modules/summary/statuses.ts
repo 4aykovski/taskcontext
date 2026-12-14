@@ -18,7 +18,8 @@ export interface StatusMeta {
  * счётчиков профиля сводки и карточек связей не должны расходиться.
  */
 export const STATUS_BY_VALUE: Record<TaskStatus, StatusMeta> = {
-  active: { value: 'active', label: 'Активные', single: 'В работе', dot: 'bg-primary', meta: '' },
+  // Термин статуса — из глоссария: «В работе» (не «активная»).
+  active: { value: 'active', label: 'В работе', single: 'В работе', dot: 'bg-primary', meta: '' },
   completed: { value: 'completed', label: 'Завершённые', single: 'Завершена', dot: 'bg-success', meta: 'завершена' },
   archived: { value: 'archived', label: 'Архив', single: 'В архиве', dot: 'bg-fg-3', meta: 'в архиве' },
 }

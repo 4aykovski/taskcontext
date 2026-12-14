@@ -305,7 +305,7 @@ describe('Навигатор поверх листов (ADR 0011)', () => {
     expect(workspace.commands).toEqual(['graph:open'])
   })
 
-  it('openNewTask до тикета #14 — переданный обработчик, без него молчит', () => {
+  it('openNewTask вызывает переданный обработчик, без него молчит', () => {
     const { navigator, newTaskCalls } = makeNavigator()
     navigator.openNewTask()
     expect(newTaskCalls).toEqual([1])

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import type { Task } from '@/model'
-import type { TaskFormValues } from '@/modules/tasks/composables/create-request'
 import { PhCircleNotch } from '@phosphor-icons/vue'
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { nextTick, ref } from 'vue'
+import { nextTick } from 'vue'
 import { ValidationError } from '@/model'
 import { TaskFormFields } from '@/modules/tasks/components'
 import { buildCreateRequest } from '@/modules/tasks/composables/create-request'
+import { useFormSuggestions } from '@/modules/tasks/composables/form-suggestions'
 import { errorText, fieldErrorTexts } from '@/modules/tasks/composables/task-errors'
 import Button from '@/shared/ui/button/Button.vue'
 import { showToast } from '@/shared/ui/toast'
-import { useFormSuggestions } from '../../composables/use-form-suggestions'
+import { useNewTaskForm } from '../../composables/use-new-task-form'
 import { useSummaryHost } from '../../host'
 import { usePortalTarget } from '../portal-target'
 
@@ -32,27 +32,20 @@ const { categorySuggestions, tagSuggestions } = useFormSuggestions(host.gateway)
 
 const open = defineModel<boolean>('open', { required: true })
 
-/** Значения формы; при открытии — пустые. */
-const values = ref<TaskFormValues>({ title: '', focus: '', category: '', tags: [], deadline: '' })
-
-/** Карта ошибок валидации по именам полей; null — ошибок нет. */
-const errors = ref<Record<string, string> | null>(null)
-
-/** Создание в полёте: кнопка «Создать» крутит индикатор (§3.1). */
-const submitting = ref(false)
+/**
+ * Состояние формы: открытие управляемое — сброс висит на смене `open`,
+ * форма пустая при каждом открытии (§2.5); фокус в названии ставит каркас.
+ */
+const { values, errors, submitting } = useNewTaskForm(open, {
+  onOpen: () => void nextTick(() => document.getElementById('task-title')?.focus()),
+})
 
 /** Портал окна — в контейнер вида: стили области действуют. */
 const portalTarget = usePortalTarget()
 
-/** Открытие: форма пустая, без ошибок, фокус в названии (§2.5). */
+/** Закрытие окна: reka-ui зовёт только на своё закрытие (Esc, отмена). */
 function onOpenChange(next: boolean): void {
   open.value = next
-  if (next) {
-    values.value = { title: '', focus: '', category: '', tags: [], deadline: '' }
-    errors.value = null
-    submitting.value = false
-    void nextTick(() => document.getElementById('task-title')?.focus())
-  }
 }
 
 async function create(): Promise<void> {

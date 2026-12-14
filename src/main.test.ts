@@ -13,6 +13,12 @@ const addedCommands: Array<{ id: string, name: string, checkCallback?: (checking
 const domEvents: Array<{ el: unknown, type: string, handler: (event: unknown) => void }> = []
 /** Фабрики видов, зарегистрированные через registerView плагина. */
 const registeredViews = new Map<string, (leaf: never) => unknown>()
+/** Иконки в ленте, зарегистрированные плагином. */
+const ribbonIcons: Array<{ icon: string, title: string, callback: () => void }> = []
+/** События рабочего пространства, зарегистрированные через `workspace.on`. */
+const workspaceHandlers: Array<{ name: string, callback: unknown }> = []
+/** Листы, активированные через `workspace.setActiveLeaf`. */
+const activatedLeaves: unknown[] = []
 
 /** Заметки vault: путь → файл; кэш метаданных: путь → свойства. */
 const vaultFiles = new Map<string, unknown>()
@@ -70,7 +76,13 @@ const FAKE_APP = {
       workspaceLeaves.push(leaf)
       return leaf
     },
-    setActiveLeaf: () => {},
+    setActiveLeaf: (leaf: unknown) => {
+      activatedLeaves.push(leaf)
+    },
+    on: (name: string, callback: unknown) => {
+      workspaceHandlers.push({ name, callback })
+      return EVENT_REF
+    },
     activeLeaf: null,
     getActiveFile: () => null,
   },
@@ -140,6 +152,11 @@ mock.module('obsidian', () => ({
       domEvents.push({ el, type, handler })
     }
 
+    addRibbonIcon(icon: string, title: string, callback: () => void): unknown {
+      ribbonIcons.push({ icon, title, callback })
+      return null
+    }
+
     registerView(type: string, viewCreator: (leaf: never) => unknown): void {
       registeredViews.set(type, viewCreator)
     }
@@ -203,6 +220,72 @@ windowHost.document = { activeElement: null, createElement: () => ({}) }
 // первой загрузки ./main, который статически импортирует obsidian.
 const { default: TaskContextPlugin } = await import('./main')
 const { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } = await import('@/views/view-types')
+const { SummaryView } = await import('@/views/summary-view')
+
+/** Меню контекстного меню файла: пункты с заголовками и действиями. */
+class FakeMenuItem {
+  title = ''
+  icon = ''
+  clicks: Array<() => void> = []
+
+  setTitle(title: string): this {
+    this.title = title
+    return this
+  }
+
+  setIcon(icon: string): this {
+    this.icon = icon
+    return this
+  }
+
+  onClick(callback: () => void): this {
+    this.clicks.push(callback)
+    return this
+  }
+}
+
+class FakeMenu {
+  readonly items: FakeMenuItem[] = []
+
+  addItem(callback: (item: FakeMenuItem) => unknown): this {
+    const item = new FakeMenuItem()
+    this.items.push(item)
+    callback(item)
+    return this
+  }
+
+  get titles(): string[] {
+    return this.items.map(item => item.title)
+  }
+}
+
+/** Обработчик `file-menu`, зарегистрированный плагином. */
+function fileMenuHandler(): (menu: FakeMenu, file: unknown) => void {
+  const handler = workspaceHandlers.find(event => event.name === 'file-menu')
+  expect(handler).toBeDefined()
+  return handler!.callback as (menu: FakeMenu, file: unknown) => void
+}
+
+/** Экземпляр класса из динамического импорта: тип — через typeof класса. */
+type SummaryViewInstance = InstanceType<typeof SummaryView>
+
+/**
+ * Подменяет `requestNewTask` вида сводки записью вызовов: тест читает,
+ * кого из видов попросили открыть окно. Возвращает снятие подмены.
+ */
+function spyRequestNewTask(): { requested: SummaryViewInstance[], restore: () => void } {
+  const requested: SummaryViewInstance[] = []
+  const original = SummaryView.prototype.requestNewTask
+  SummaryView.prototype.requestNewTask = function (this: SummaryViewInstance) {
+    requested.push(this)
+  }
+  return {
+    requested,
+    restore: () => {
+      SummaryView.prototype.requestNewTask = original
+    },
+  }
+}
 
 /**
  * Загруженные плагины текущего теста: тест перезагрузки грузит второй —
@@ -228,6 +311,12 @@ beforeEach(() => {
   vaultFiles.clear()
   fileCaches.clear()
   workspaceLeaves.length = 0
+  ribbonIcons.length = 0
+  workspaceHandlers.length = 0
+  activatedLeaves.length = 0
+  // Листы удалены — активный лист тоже: устаревшая ссылка привела бы
+  // правила вкладок (leafOfTaskFile, taskLeaf) мимо пустого пространства.
+  FAKE_APP.workspace.activeLeaf = null
 })
 
 afterEach(() => {
@@ -274,11 +363,12 @@ describe('TaskContextPlugin', () => {
     expect(await loaded.gateway!.getTaskCounts()).toEqual({ active: 0, completed: 0, archived: 0 })
   })
 
-  it('onload подписывает хранилище на события через registerEvent плагина', async () => {
+  it('onload подписывает хранилище и рабочее пространство через registerEvent плагина', async () => {
     await loadPlugin()
 
-    // Четыре события vault (create/modify/delete/rename) плюс changed и resolved кэша метаданных.
-    expect(eventRefs).toHaveLength(6)
+    // Четыре события vault (create/modify/delete/rename), changed и resolved
+    // кэша метаданных плюс контекстное меню файла.
+    expect(eventRefs).toHaveLength(7)
   })
 
   it('введённая папка нормализуется и сохраняется в data.json', async () => {
@@ -333,10 +423,11 @@ describe('Проводка навигации (ADR 0011)', () => {
     expect(workspaceLeaves).toHaveLength(0)
   })
 
-  it('onload регистрирует три команды с checkCallback', async () => {
+  it('onload регистрирует четыре команды с русскими подписями и checkCallback', async () => {
     await loadPlugin()
 
     expect(addedCommands.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task'])
+    expect(addedCommands.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу'])
     expect(addedCommands.every(command => typeof command.checkCallback === 'function')).toBe(true)
   })
 
@@ -418,17 +509,22 @@ describe('Проводка вида сводки и окна новой зада
     expect(view.model.initialStatus.value).toBe('archived')
   })
 
-  it('команда «Создать задачу» зарегистрирована с клавишей по умолчанию Alt+N', async () => {
+  it('команда «Создать задачу» зарегистрирована без клавиш по умолчанию', async () => {
     await loadPlugin()
 
     const command = addedCommands.find(entry => entry.id === 'new-task')
     expect(command).toBeDefined()
     expect(command?.name).toBe('Создать задачу')
-    expect((command as { hotkeys?: Array<{ modifiers: string[], key: string }> }).hotkeys).toEqual([{ modifiers: ['Alt'], key: 'N' }])
+    // Подставка плагина записывает только id, имя и checkCallback — остальная
+    // форма команды проверяется приведением к ней.
+    const recorded = command as { hotkeys?: unknown[] }
+    // Назначение живёт в настройках Obsidian (ADR 0008): у команды даже
+    // исключения нет — Alt+N остаётся за пользователем.
+    expect(recorded.hotkeys).toBeUndefined()
     expect(typeof command?.checkCallback).toBe('function')
   })
 
-  it('checkCallback команды «Создать задачу» сводится с активным видом TaskContext', async () => {
+  it('команда «Создать задачу» с активной сводкой открывает окно в ней и не оставляет запрос', async () => {
     const loaded = await loadPlugin()
     const command = addedCommands.find(entry => entry.id === 'new-task')
 
@@ -437,15 +533,52 @@ describe('Проводка вида сводки и окна новой зада
 
     const summaryLeaf = new FakeLeaf(VIEW_TYPE_SUMMARY)
     workspaceLeaves.push(summaryLeaf)
+    const view = registeredViews.get(VIEW_TYPE_SUMMARY)!(summaryLeaf as never) as SummaryViewInstance
     // Активный лист типизирован WorkspaceLeaf: подставка структурно беднее.
     FAKE_APP.workspace.activeLeaf = summaryLeaf as unknown as WorkspaceLeaf
     expect(command?.checkCallback!(true)).toBe(true)
 
-    // Исполнение: вкладка сводки уже открыта — навигатор активирует её,
-    // а запрос окна новой задачи дожидается монтирования (onOpen сводки).
-    command?.checkCallback!(false)
-    expect(summaryLeaf.viewStates).toEqual([])
-    expect(loaded.consumePendingNewTask()).toBe(true)
+    // Исполнение: вкладка сводки уже открыта — окно открывается в ней,
+    // запроса, дожидующегося onOpen, не остаётся.
+    const { requested, restore } = spyRequestNewTask()
+    try {
+      command?.checkCallback!(false)
+    }
+    finally {
+      restore()
+    }
+
+    expect(requested).toEqual([view])
+    expect(activatedLeaves).toEqual([])
+    expect(loaded.consumePendingNewTask()).toBe(false)
+    expect(loaded.consumePendingNewTask()).toBe(false)
+  })
+
+  it('команда «Создать задачу» с неактивной сводкой активирует её вкладку и открывает окно в ней', async () => {
+    const loaded = await loadPlugin()
+    const command = addedCommands.find(entry => entry.id === 'new-task')
+
+    // Активна страница задачи, сводка открыта в соседней вкладке: повторного
+    // onOpen у сводки не будет — окно открывается в ней сразу.
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, 'Задачи/Дизайн.md')
+    workspaceLeaves.push(taskLeaf)
+    FAKE_APP.workspace.activeLeaf = taskLeaf as unknown as WorkspaceLeaf
+    const summaryLeaf = new FakeLeaf(VIEW_TYPE_SUMMARY)
+    workspaceLeaves.push(summaryLeaf)
+    registeredViews.get(VIEW_TYPE_SUMMARY)!(summaryLeaf as never)
+
+    expect(command?.checkCallback!(true)).toBe(true)
+
+    const { requested, restore } = spyRequestNewTask()
+    try {
+      command?.checkCallback!(false)
+    }
+    finally {
+      restore()
+    }
+
+    expect(activatedLeaves).toEqual([summaryLeaf])
+    expect(requested).toHaveLength(1)
     expect(loaded.consumePendingNewTask()).toBe(false)
   })
 
@@ -505,5 +638,68 @@ describe('Проводка окна новой задачи (тикеты 3.2–
     loaded.onunload()
 
     expect(loaded.consumePendingNewTask()).toBe(false)
+  })
+})
+
+describe('Точки входа ADR 0011', () => {
+  it('иконка в ленте открывает сводку через навигатор', async () => {
+    const loaded = await loadPlugin()
+
+    expect(ribbonIcons).toHaveLength(1)
+    expect(ribbonIcons[0]!.title).toBe('Открыть сводку')
+
+    ribbonIcons[0]!.callback()
+
+    // Одна вкладка на окно: сводка открывается новым табом, окна новой
+    // задачи лента не заказывает.
+    const summaryLeaf = workspaceLeaves.at(-1)!
+    expect(summaryLeaf.viewStates[0]).toEqual({ type: VIEW_TYPE_SUMMARY, state: {}, active: true })
+    expect(loaded.consumePendingNewTask()).toBe(false)
+  })
+
+  it('в контекстном меню файла с маркером — «Как задача» и «Как markdown»', async () => {
+    await loadPlugin()
+    noteFile('Задачи/Дизайн.md', true)
+    const menu = new FakeMenu()
+    fileMenuHandler()(menu, vaultFiles.get('Задачи/Дизайн.md'))
+
+    expect(menu.titles).toEqual(['Как задача', 'Как markdown'])
+
+    // «Как задача»: активного листа нет — правила вкладок навигатора
+    // заводят новый таб с видом задачи.
+    menu.items[0]!.clicks[0]!()
+    const taskLeaf = workspaceLeaves.at(-1)!
+    expect(taskLeaf.viewStates[0]).toEqual({
+      type: VIEW_TYPE_TASK,
+      state: { file: 'Задачи/Дизайн.md' },
+      active: true,
+    })
+  })
+
+  it('«Как markdown» из меню переводит вкладку вида задачи с этим файлом', async () => {
+    await loadPlugin()
+    noteFile('Задачи/Дизайн.md', true)
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, 'Задачи/Дизайн.md')
+    workspaceLeaves.push(taskLeaf)
+    const menu = new FakeMenu()
+    fileMenuHandler()(menu, vaultFiles.get('Задачи/Дизайн.md'))
+
+    menu.items[1]!.clicks[0]!()
+
+    expect(taskLeaf.viewStates[0]).toEqual({
+      type: 'markdown',
+      state: { file: 'Задачи/Дизайн.md' },
+      active: true,
+    })
+  })
+
+  it('у файла без маркера пунктов «Как задача» и «Как markdown» нет', async () => {
+    await loadPlugin()
+    noteFile('Заметки/Обычная.md', false)
+    const menu = new FakeMenu()
+    fileMenuHandler()(menu, vaultFiles.get('Заметки/Обычная.md'))
+
+    expect(menu.titles).toEqual([])
+    expect(workspaceLeaves).toHaveLength(0)
   })
 })

@@ -36,7 +36,7 @@ const brokenFile = [
   '',
 ].join('\n')
 
-describe('Поиски шлюза по id и пути (C3)', () => {
+describe('Поиски шлюза по id и пути — виды получают пути только от шлюза', () => {
   it('taskPath чистой задачи — путь её файла', async () => {
     const { gateway } = await makeGateway()
     const task = await gateway.createTask({ title: 'Дизайн сводки' })

@@ -15,13 +15,13 @@ import { executeCommandById } from './app-commands'
  */
 export interface NavigatorDeps {
   app: App
-  /** Путь файла задачи по id — шлюз (`taskPath`, C3). */
+  /** Путь файла задачи по id — шлюз: к задачам ведёт только шлюз (ADR 0009). */
   taskPath: (id: string) => string | null
   /** Перехват открытия: здесь живёт память «Как markdown» на вкладке. */
   interceptor: OpenInterceptor
   /**
-   * Модальное окно новой задачи — его добавляет тикет #14; до тех пор
-   * `openNewTask()` молчит.
+   * Окно новой задачи: его зовёт плагин — он решает, в какой сводке открыть
+   * (§2.5). Не передан — `openNewTask()` молчит.
    */
   onNewTask?: () => void
 }
@@ -36,7 +36,7 @@ export interface TaskNavigator {
   openSummary: (options?: { status?: TaskStatus }) => void
   /** «Как markdown»: помечает вкладку и переводит её в редактор с тем же файлом. */
   openMarkdown: (leaf: WorkspaceLeaf, path: string) => void
-  /** Новая задача: модальное окно из тикета #14; до него — молчание. */
+  /** Новая задача: окно поверх сводки открывает плагин (§2.5). */
   openNewTask: () => void
   /** Локальный граф с центром на файле задачи (ADR 0013). */
   openLocalGraph: (taskId: string) => void
@@ -146,7 +146,7 @@ export function createNavigator(deps: NavigatorDeps): TaskNavigator {
     },
 
     openNewTask() {
-      // Окно новой задачи приходит с тикетом #14 — до него переходов нет.
+      // Исполнение у плагина: он знает открытые сводки и запрос до создания вкладки.
       deps.onNewTask?.()
     },
 
