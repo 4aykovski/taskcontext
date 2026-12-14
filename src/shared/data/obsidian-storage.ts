@@ -1,5 +1,5 @@
 import type { App, EventRef, TAbstractFile, TFile } from 'obsidian'
-import type { StorageHandlers, TaskStorage } from './storage'
+import type { CachedFrontmatter, StorageHandlers, TaskStorage } from './storage'
 import { TFile as TFileClass } from 'obsidian'
 
 /**
@@ -64,13 +64,18 @@ export function createObsidianTaskStorage(app: App, registerEvent: (ref: EventRe
       return app.vault.getMarkdownFiles().map(file => file.path)
     },
 
-    cachedFrontmatter(path) {
+    cachedFrontmatter(path): CachedFrontmatter {
       const file = fileAt(path)
       if (file === null) {
-        return null
+        return { resolved: true, frontmatter: null }
       }
       const cache = app.metadataCache.getFileCache(file)
-      return cache?.frontmatter ?? null
+      // Записи кэша нет — файл ещё не разобран; записи нет, а свойств в ней
+      // нет — свойств у файла нет: кэш сам различает оба случая.
+      if (cache === null) {
+        return { resolved: false }
+      }
+      return { resolved: true, frontmatter: cache.frontmatter ?? null }
     },
 
     subscribe(handlers: StorageHandlers): () => void {

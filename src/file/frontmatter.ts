@@ -61,6 +61,81 @@ export function headingName(line: string): string | null {
   return name === '' ? null : name
 }
 
+/** Открывшее ограждение блока кода: символ и длина ограждения. */
+export interface FenceOpener {
+  char: '`' | '~'
+  length: number
+}
+
+/**
+ * Открывает ли строка ограждённый блок кода (CommonMark): отступ до трёх
+ * пробелов, дальше три и более одинаковых символа. У блока обратными
+ * кавычками информационная строка не содержит обратных кавычек, у тильд —
+ * какой угодно.
+ */
+export function fenceOpener(line: string): FenceOpener | null {
+  let i = 0
+  while (i < 3 && line[i] === ' ')
+    i++
+  const char = line[i]
+  if (char !== '`' && char !== '~')
+    return null
+  let length = 0
+  while (line[i + length] === char)
+    length++
+  if (length < 3)
+    return null
+  const info = line.slice(i + length)
+  if (char === '`' && info.includes('`'))
+    return null
+  return { char, length }
+}
+
+/** Закрывает ли строка ограждение: тот же символ не короче открывшего, после — только пробелы. */
+function isFenceCloser(line: string, fence: FenceOpener): boolean {
+  let i = 0
+  while (i < 3 && line[i] === ' ')
+    i++
+  let run = 0
+  while (line[i] === fence.char) {
+    run++
+    i++
+  }
+  if (run < fence.length)
+    return false
+  while (i < line.length && line[i]!.trim() === '')
+    i++
+  return i === line.length
+}
+
+/**
+ * Номера строк тела (с нуля), которые — настоящие заголовки: строки внутри
+ * ограждённых блоков кода заголовками не считаются, раздел они не закрывают
+ * (ADR 0009). Ограждение открывается тремя и более обратными кавычками или
+ * тильдами с отступом до трёх пробелов и закрывается строкой тем же
+ * символом не короче открывшей; незакрытый блок длится до конца тела.
+ */
+export function headingLinesOutsideFences(body: string[]): Set<number> {
+  const headings = new Set<number>()
+  let fence: FenceOpener | null = null
+  for (let i = 0; i < body.length; i++) {
+    const line = body[i]!
+    if (fence !== null) {
+      if (isFenceCloser(line, fence))
+        fence = null
+      continue
+    }
+    const opened = fenceOpener(line)
+    if (opened !== null) {
+      fence = opened
+      continue
+    }
+    if (headingName(line) !== null)
+      headings.add(i)
+  }
+  return headings
+}
+
 /** Значение скаляра в свойстве. */
 export interface ScalarValue {
   /** null — пустое значение или голые `null`/`~`; иначе текст без кавычек. */
@@ -71,7 +146,7 @@ export interface ScalarValue {
   plainNonString: boolean
 }
 
-/** Разбирает голое значение после двоеточия: кавычки снимаются, escapes не раскрываются. */
+/** Разбирает голое значение после двоеточия: кавычки снимаются, в двойных — escapes раскрываются. */
 export function parseScalarValue(raw: string): ScalarValue {
   const text = raw.trim()
   if (text === '' || text === 'null' || text === '~')
@@ -80,7 +155,7 @@ export function parseScalarValue(raw: string): ScalarValue {
   const first = text[0]
   const last = text[text.length - 1]
   if (text.length >= 2 && (first === '"' || first === '\'') && first === last)
-    return { value: text.slice(1, -1), quoted: true, plainNonString: false }
+    return { value: unquoteScalar(text), quoted: true, plainNonString: false }
 
   if (/^(?:true|false|-?\d+(?:\.\d+)?)$/.test(text))
     return { value: text, quoted: false, plainNonString: true }
@@ -149,13 +224,27 @@ function blockEntries(following: string[]): { entries: string[], consumedLines: 
   return { entries, consumedLines: lastEntry + 1 }
 }
 
-/** Записи потокового списка: запятые вне кавычек. */
+/**
+ * Записи потокового списка: запятые вне кавычек; в двойных кавычках экранированный
+ * символ кавычку не закрывает — так переживают запись значения со слэшами и кавычками.
+ */
 function splitFlowEntries(inner: string): string[] {
   const entries: string[] = []
   let current = ''
   let quote: string | null = null
+  let escaped = false
   for (const char of inner) {
     if (quote !== null) {
+      if (escaped) {
+        current += char
+        escaped = false
+        continue
+      }
+      if (quote === '"' && char === '\\') {
+        current += char
+        escaped = true
+        continue
+      }
       current += char
       if (char === quote)
         quote = null
@@ -177,12 +266,31 @@ function splitFlowEntries(inner: string): string[] {
   return entries.map(entry => unquoteScalar(entry.trim()))
 }
 
-/** Снимает парные кавычки со скаляра или записи списка. */
+/** Снимает парные кавычки со скаляра или записи списка: в двойных раскрывает escapes. */
 function unquoteScalar(entry: string): string {
   const first = entry[0]
-  return entry.length >= 2 && (first === '"' || first === '\'') && first === entry[entry.length - 1]
-    ? entry.slice(1, -1)
-    : entry
+  if (entry.length < 2 || (first !== '"' && first !== '\'') || first !== entry[entry.length - 1])
+    return entry
+  return first === '"' ? unescapeDoubleQuoted(entry.slice(1, -1)) : entry.slice(1, -1)
+}
+
+/**
+ * Раскрывает escapes двойных кавычек, которые пишет `quoteScalar`: `\\` и
+ * `\"`. Остальные сочетания `\x` остаются как написаны — запись знает только
+ * два своих экранирования, и чтение — их точная обратная операция.
+ */
+function unescapeDoubleQuoted(value: string): string {
+  let out = ''
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i]!
+    if (char === '\\' && (value[i + 1] === '\\' || value[i + 1] === '"')) {
+      out += value[i + 1]!
+      i++
+      continue
+    }
+    out += char
+  }
+  return out
 }
 
 /**

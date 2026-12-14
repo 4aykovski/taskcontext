@@ -16,6 +16,7 @@ import {
   titleRule,
 } from '@/model'
 import {
+  headingLinesOutsideFences,
   headingName,
   indexKeyLines,
   MARKER_KEY,
@@ -30,9 +31,9 @@ import { FILE_PROBLEM_TEXTS } from './texts'
 import { isValidTimestamp } from './timestamps'
 
 /**
- * Место структурной проблемы: ключ свойства или строка в разделе (ADR 0009:
- * у каждой проблемы в перечне есть место и текст). Номер строки — с
- * единицы, по всему файлу.
+ * Место структурной проблемы: ключ свойства, раздел или строка в разделе
+ * (ADR 0009: у каждой проблемы в перечне есть место и текст). Номер строки —
+ * с единицы, по всему файлу.
  */
 export type FileProblemPlace
   = | { kind: 'key', key: string }
@@ -302,9 +303,11 @@ function readBody(
 ): RawTaskBody {
   const sections = new Map<SectionName, ContentLine[]>()
   let current: { name: SectionName, content: ContentLine[] } | null = null
+  // Заголовок внутри ограждённого блока кода — текст: раздел он не закрывает.
+  const headings = headingLinesOutsideFences(body)
   for (let i = 0; i < body.length; i++) {
     const line = body[i]!
-    const name = headingName(line)
+    const name = headings.has(i) ? headingName(line) : null
     if (name !== null) {
       // Раздел закрывается любым заголовком: чужой заголовок начинает чужой
       // раздел, а не продолжает строки текущего (иначе при записи тот же
@@ -513,9 +516,11 @@ function readSteps(
     const completedAt = timeValue(tokens, 'c')
     // Чекбокс — та же отметка, что и время завершения, в двух формах:
     // расхождение поймано на чтении, чтобы запись его не «тихо» меняла.
-    // У нечитаемого комментария времена неизвестны — одного перечня проблем
-    // комментария достаточно, чекбокс сверху был бы шумом.
-    if (id !== null && (item.done === true) !== (completedAt !== null))
+    // Нечитаемое время (comment_time уже в перечне) оставляет отметку
+    // неизвестной — чекбокс сверху был бы шумом в обе стороны; у нечитаемого
+    // комментария времена неизвестны — достаточно его перечня проблем.
+    const cValue = tokens.get('c')
+    if (id !== null && (cValue === undefined || cValue === '' || isValidTimestamp(cValue)) && (item.done === true) !== (completedAt !== null))
       add('step_checkbox', { kind: 'line', section: 'Steps', line: item.line })
     return {
       section: 'Steps',
@@ -631,8 +636,11 @@ function readQuestions(
     const { tokens, id } = parseChildComment('Questions', item.line, comment, ['c'], add)
     const resolvedAt = timeValue(tokens, 'r')
     // У вопроса чекбокс — та же отметка, что и время решения: расхождение —
-    // нарушение; у нечитаемого комментария достаточно его перечня проблем.
-    if (id !== null && (item.done === true) !== (resolvedAt !== null))
+    // нарушение; нечитаемое время оставляет отметку неизвестной — чекбокс
+    // сверху был бы шумом в обе стороны; у нечитаемого комментария достаточно
+    // его перечня проблем.
+    const rValue = tokens.get('r')
+    if (id !== null && (rValue === undefined || rValue === '' || isValidTimestamp(rValue)) && (item.done === true) !== (resolvedAt !== null))
       add('question_checkbox', { kind: 'line', section: 'Questions', line: item.line })
     return {
       section: 'Questions',

@@ -78,6 +78,12 @@ export class TaskIndex {
   /** Очереди перестроения по путям: чтения одного пути не переезжают друг друга. */
   private queues = new Map<string, Promise<unknown>>()
 
+  /**
+   * Поколение пути: forget помечает чтения, начатые до удаления или
+   * переименования, — их результат индекс не применяет.
+   */
+  private generations = new Map<string, number>()
+
   private readonly storage: TaskStorage
 
   constructor(storage: TaskStorage) {
@@ -173,8 +179,14 @@ export class TaskIndex {
     return brokenEntryItem(entry, duplicated)
   }
 
-  /** Убирает путь из индекса и отвечает id, который этим путём был представлен. */
+  /**
+   * Убирает путь из индекса и отвечает id, который этим путём был
+   * представлен. forget идёт мимо очереди пути, поэтому чтение могло
+   * остаться в полёте со снимком файла, которого больше нет: поколение
+   * помечает такое чтение устаревшим, и syncNow путь не воскрешает.
+   */
   forget(path: string): string[] {
+    this.generations.set(path, (this.generations.get(path) ?? 0) + 1)
     const existing = this.byPath.get(path)
     if (existing === undefined) {
       return []
@@ -203,15 +215,16 @@ export class TaskIndex {
   // ——— внутреннее ———
 
   /**
-   * Разбирает путь в запись. Тёплый кэш с разобранным frontmatter судит
-   * маркером без чтения файла. Кэша нет — холодный он, у файла нет свойств
-   * или Obsidian не смог их разобрать, — решает маркер в самом тексте: так
-   * файл, созданный секунду назад, виден без ожидания событий метаданных,
-   * а файл с непрочитанными свойствами не выпадает из индекса молча.
+   * Разбирает путь в запись. Разобранные свойства судят маркером без чтения
+   * файла: свойств нет или маркера в них нет — файл не читается вовсе, так
+   * заметки без свойств не перечитываются на каждой перестройке. Кэш ещё не
+   * разобрал файл — маркер решается в самом тексте: так файл, созданный
+   * секунду назад, виден без ожидания событий метаданных, а файл с
+   * непрочитанными свойствами не выпадает из индекса молча.
    */
   private async parseEntry(path: string): Promise<Indexed | null> {
     const cached = this.storage.cachedFrontmatter(path)
-    if (cached !== null && cached[MARKER_KEY] !== MARKER_VALUE) {
+    if (cached.resolved && (cached.frontmatter === null || cached.frontmatter[MARKER_KEY] !== MARKER_VALUE)) {
       return null
     }
 
@@ -219,7 +232,7 @@ export class TaskIndex {
     if (source === null) {
       return null
     }
-    if (cached === null && !hasMarkerInText(source)) {
+    if (!cached.resolved && !hasMarkerInText(source)) {
       return null
     }
 
@@ -237,7 +250,13 @@ export class TaskIndex {
   }
 
   private async syncNow(path: string): Promise<string[]> {
+    const generation = this.generations.get(path) ?? 0
     const entry = await this.parseEntry(path)
+    if ((this.generations.get(path) ?? 0) !== generation) {
+      // Пока путь читался, его забыли: снимок устарел, путь не воскресает.
+      this.byPath.delete(path)
+      return []
+    }
     // Предыдущее состояние читается после разбора — по факту на момент
     // записи: параллельная перестройка того же пути уже могла успеть.
     const existing = this.byPath.get(path)

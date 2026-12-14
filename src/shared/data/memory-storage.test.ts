@@ -101,18 +101,18 @@ describe('Хранилище в памяти', () => {
     expect(events).toEqual(['created:a.md', 'modified:a.md', 'deleted:a.md'])
   })
 
-  it('кэш свойств читает маркер, без свойств — null', () => {
+  it('кэш свойств читает маркер; без свойств или файла — разобрано без frontmatter', () => {
     const storage = createMemoryTaskStorage({ files: { 'a.md': SOURCE, 'b.md': 'без свойств' } })
 
-    expect(storage.cachedFrontmatter('a.md')).toEqual({ taskcontext: 'task', id: '01ARZ3NDEKTSV4RRFFQ6G9W9Q0', status: 'active' })
-    expect(storage.cachedFrontmatter('b.md')).toBeNull()
-    expect(storage.cachedFrontmatter('нет.md')).toBeNull()
+    expect(storage.cachedFrontmatter('a.md')).toEqual({ resolved: true, frontmatter: { taskcontext: 'task', id: '01ARZ3NDEKTSV4RRFFQ6G9W9Q0', status: 'active' } })
+    expect(storage.cachedFrontmatter('b.md')).toEqual({ resolved: true, frontmatter: null })
+    expect(storage.cachedFrontmatter('нет.md')).toEqual({ resolved: true, frontmatter: null })
   })
 
-  it('непрогретый кэш отвечает null, пока не пришёл metadataResolved', () => {
+  it('непрогретый кэш отвечает, что не готов, пока не пришёл metadataResolved', () => {
     const storage = createMemoryTaskStorage({ files: { 'a.md': SOURCE }, unresolved: true })
 
-    expect(storage.cachedFrontmatter('a.md')).toBeNull()
+    expect(storage.cachedFrontmatter('a.md')).toEqual({ resolved: false })
 
     const resolved: number[] = []
     storage.subscribe({ metadataResolved: () => {
@@ -120,7 +120,7 @@ describe('Хранилище в памяти', () => {
     } })
     storage.fireMetadataResolved()
 
-    expect(storage.cachedFrontmatter('a.md')).toEqual({ taskcontext: 'task', id: '01ARZ3NDEKTSV4RRFFQ6G9W9Q0', status: 'active' })
+    expect(storage.cachedFrontmatter('a.md')).toEqual({ resolved: true, frontmatter: { taskcontext: 'task', id: '01ARZ3NDEKTSV4RRFFQ6G9W9Q0', status: 'active' } })
     expect(resolved).toHaveLength(1)
   })
 

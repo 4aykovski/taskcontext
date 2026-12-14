@@ -2,7 +2,7 @@ import type { TaskStorage } from './storage'
 import type { BrokenTaskItem, SearchResult, StepAdvanceResult, StepUndoAdvanceResult, TaskFacets, TaskList, TaskListParams, TaskSearchParams, TaskSort, TaskStatusCounts } from './types'
 import type { DomainDeps } from '@/domain'
 import type { FileProblem } from '@/file'
-import type { Link, Note, PlanItem, Question, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
+import type { BilingualText, Link, Note, PlanItem, Question, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
 import {
   addFirstStep,
   advanceStep,
@@ -28,7 +28,7 @@ import {
   updateTask as updateTaskDomain,
 } from '@/domain'
 import { parseTaskFile, serializeTaskFile } from '@/file'
-import { NotFoundError } from '@/model'
+import { NotFoundError, ValidationError } from '@/model'
 import { sanitizeFileName, uniqueFileName } from './naming'
 import { buildFacets, buildListPage, buildStatusCounts, searchCards, splitSearchWords } from './query'
 import { baseName, joinPath, normalizeFolder, parentPath } from './storage'
@@ -149,6 +149,16 @@ function docOf(result: Task | { task: Task }): Task {
   return 'task' in result ? result.task : result
 }
 
+/** Карта полей ValidationError из проблем файла: место-ключ даёт имя поля, место в разделе — имя раздела. */
+function fieldsFromProblems(problems: FileProblem[]): Record<string, BilingualText> {
+  const fields: Record<string, BilingualText> = {}
+  for (const problem of problems) {
+    const field = problem.place.kind === 'key' ? problem.place.key : problem.place.section
+    fields[field] ??= problem.text
+  }
+  return fields
+}
+
 export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGateway> {
   const domain: DomainDeps = { now: deps.now, nextId: deps.nextId }
   const index = new TaskIndex(deps.storage)
@@ -217,8 +227,11 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
 
   /**
    * Одна операция — один `process`: разбор свежего текста, сломанный файл
-   * закрывает запись ошибкой `BrokenTaskError`, доменная операция, сериализация.
-   * После записи индекс перечитывает файл и подписчики получают документ.
+   * закрывает запись ошибкой `BrokenTaskError`, доменная операция,
+   * сериализация и обратный разбор записи: домен мог принять то, чего файл
+   * не удержит, — тогда запись отклоняется `ValidationError` до записи, файл
+   * остаётся как был. После записи индекс перечитывает файл и подписчики
+   * получают документ.
    */
   async function mutate<R extends Task | { task: Task }>(taskId: string, operation: (task: Task) => R): Promise<{ value: R, doc: Task }> {
     const broken = index.brokenItem(taskId)
@@ -238,8 +251,15 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
         throw new BrokenTaskError({ path, title: parsed.title, id: parsed.id, problems: parsed.problems })
       }
       const result = operation(parsed.task)
+      const written = serializeTaskFile(docOf(result), source)
+      // Домен принял то, чего файл не удержит: запись не разбиралась бы
+      // обратно. Отклоняем до записи — файл не остаётся нарушенным.
+      const reparsed = parseTaskFile(written, path)
+      if (reparsed.broken) {
+        throw new ValidationError(fieldsFromProblems(reparsed.problems))
+      }
       value = result
-      return serializeTaskFile(docOf(result), source)
+      return written
     })
 
     notify(await index.sync(path))
@@ -440,11 +460,12 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     },
 
     subscribe(taskId, callback) {
-      // Одна и та же перемена может дойти до шлюза дважды — собственная
-      // запись и событие хранилища «modify»; документ у обоих один и тот же
-      // объект из индекса, повтор по объекту отсекается. Каждый null доходит
-      // всегда: «файл сломан» и «файл удалён» вид различает перечитыванием
-      // getTask, а не по числу null.
+      // Повторы раздачи отсекаются раньше: sync не будит подписчиков на
+      // неизменившемся разборе (sameParsed), а переименование собирает один
+      // id дважды — из forget и из чтения нового пути; тот же объект из
+      // индекса отсекается здесь, по объекту. Каждый null доходит всегда:
+      // «файл сломан» и «файл удалён» вид различает перечитыванием getTask,
+      // а не по числу null.
       let last: Task | null | undefined
       const deliver: TaskSubscriber = (doc) => {
         if (doc !== null && doc === last) {

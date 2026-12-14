@@ -222,6 +222,65 @@ describe('Шлюз: создание и чтение', () => {
   })
 })
 
+describe('Шлюз: запись, которую файл не удержит', () => {
+  it('название ссылки с закрывающей скобкой отклоняется ValidationError до записи', async () => {
+    const { storage, gateway } = await makeGateway()
+    const created = await gateway.createTask({ title: 'Задача' })
+    const before = await storage.read('Задачи/Задача.md')
+
+    const failure = await gateway.createLink(created.id, { url: 'https://example.com', title: '[WIP] docs' }).catch((error: Error) => error)
+
+    expect(failure).toBeInstanceOf(ValidationError)
+    if (failure instanceof ValidationError) {
+      expect(failure.fields.Links).toBeDefined()
+    }
+    expect(await storage.read('Задачи/Задача.md')).toBe(before)
+  })
+
+  it('перевод строки в названии шага и в тексте вопроса отклоняется до записи', async () => {
+    const { storage, gateway } = await makeGateway()
+    const created = await gateway.createTask({ title: 'Задача' })
+    const before = await storage.read('Задачи/Задача.md')
+
+    const stepFailure = await gateway.createStep(created.id, 'первая строка\nвторая строка').catch((error: Error) => error)
+    const questionFailure = await gateway.createQuestion(created.id, 'вопрос\nсо второй строки').catch((error: Error) => error)
+
+    expect(stepFailure).toBeInstanceOf(ValidationError)
+    if (stepFailure instanceof ValidationError) {
+      expect(stepFailure.fields.Steps).toBeDefined()
+    }
+    expect(questionFailure).toBeInstanceOf(ValidationError)
+    if (questionFailure instanceof ValidationError) {
+      expect(questionFailure.fields.Questions).toBeDefined()
+    }
+    expect(await storage.read('Задачи/Задача.md')).toBe(before)
+  })
+
+  it('валидная запись по-прежнему один вызов process', async () => {
+    const base = createMemoryTaskStorage()
+    let processCalls = 0
+    const storage: TaskStorage = {
+      read: path => base.read(path),
+      process: (path, rewrite) => {
+        processCalls += 1
+        return base.process(path, rewrite)
+      },
+      create: (path, source) => base.create(path, source),
+      rename: (path, newPath) => base.rename(path, newPath),
+      listMarkdownFiles: () => base.listMarkdownFiles(),
+      cachedFrontmatter: path => base.cachedFrontmatter(path),
+      subscribe: handlers => base.subscribe(handlers),
+    }
+    const gateway = await createTaskGateway({ storage, now: () => T0, nextId: () => testId(1), getTasksFolder: () => 'Задачи' })
+    const created = await gateway.createTask({ title: 'Задача' })
+    processCalls = 0
+
+    await gateway.createStep(created.id, 'Шаг')
+
+    expect(processCalls).toBe(1)
+  })
+})
+
 describe('Шлюз: правка деталей и переименование', () => {
   it('патч меняет только присутствующие поля и двигает updated_at', async () => {
     const { gateway } = await makeGateway()
@@ -859,7 +918,7 @@ describe('Шлюз: подписка', () => {
         files.set(newPath, source)
       },
       listMarkdownFiles: () => [...files.keys()].filter(path => path.endsWith('.md')),
-      cachedFrontmatter: () => null,
+      cachedFrontmatter: () => ({ resolved: false }),
       subscribe: () => () => {},
     }
     let issuedIds = 0

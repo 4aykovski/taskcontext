@@ -491,6 +491,50 @@ describe('parseTaskFile — нарушения структуры', () => {
       { place: { kind: 'line', section: 'Questions', line: lineOf(source, '- [ ] Что показывать') }, key: 'question_checkbox' },
     ])
   })
+
+  it('нечитаемое время завершения не добавляет чекбокс ни при [ ], ни при [x]', () => {
+    const open = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Описать поведение ↑↓ между группами <!--',
+      '- [ ] Описать поведение ↑↓ между группами <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BS00 s:2026-12-11T09:00Z c:когда-то -->',
+    )
+    const openResult = parseTaskFile(open, 'Задача.md')
+    expectProblems(openResult, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(open, 'Описать поведение') }, key: 'comment_time' },
+    ])
+
+    const done = replaceLine(
+      ADR_EXAMPLE,
+      '- [x] Собрал референсы палетр <!--',
+      '- [x] Собрал референсы палетр <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BR00 s:2026-12-08T10:12Z c:когда-то -->',
+    )
+    const doneResult = parseTaskFile(done, 'Задача.md')
+    expectProblems(doneResult, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(done, 'Собрал референсы палетр') }, key: 'comment_time' },
+    ])
+  })
+
+  it('нечитаемое время решения не добавляет чекбокс ни при [ ], ни при [x]', () => {
+    const open = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Что показывать при пустом вводе? <!--',
+      '- [ ] Что показывать при пустом вводе? <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BW00 c:2026-12-10Z r:когда-то -->',
+    )
+    const openResult = parseTaskFile(open, 'Задача.md')
+    expectProblems(openResult, [
+      { place: { kind: 'line', section: 'Questions', line: lineOf(open, 'Что показывать') }, key: 'comment_time' },
+    ])
+
+    const resolved = replaceLine(
+      ADR_EXAMPLE,
+      '- [x] Нужен ли поиск по тексту заметок? <!--',
+      '- [x] Нужен ли поиск по тексту заметок? <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BX00 c:2026-12-10Z r:когда-то -->',
+    )
+    const resolvedResult = parseTaskFile(resolved, 'Задача.md')
+    expectProblems(resolvedResult, [
+      { place: { kind: 'line', section: 'Questions', line: lineOf(resolved, 'Нужен ли поиск') }, key: 'comment_time' },
+    ])
+  })
 })
 
 describe('parseTaskFile — устойчивость к чужому', () => {
@@ -502,6 +546,53 @@ describe('parseTaskFile — устойчивость к чужому', () => {
     )
     const result = parseTaskFile(source, 'Задача.md')
     expect(result.broken).toBe(false)
+  })
+
+  it('заголовки внутри ограждённого блока — текст фокуса, раздел не режется', () => {
+    const focus = [
+      'Текст перед блоком.',
+      '',
+      '```sh',
+      '# установить зависимости',
+      '## и подзаголовок тоже текст',
+      'bun install',
+      '```',
+      '',
+      'Текст после блока.',
+    ].join('\n')
+    const source = replaceLine(ADR_EXAMPLE, 'Пользователь открывает строку по Ctrl+K', focus)
+    const result = parseTaskFile(source, 'Задача.md')
+    expect(result.broken).toBe(false)
+    if (!result.broken)
+      expect(result.task.focus).toBe(focus)
+  })
+
+  it('незакрытый блок держит остаток раздела текстом', () => {
+    const focus = [
+      'Текст до блока.',
+      '',
+      '```sh',
+      '# внутри блока',
+      '## тоже текст',
+      'Без закрытия до конца файла.',
+    ].join('\n')
+    const source = [
+      '---',
+      'taskcontext: task',
+      'id: 01JHF3K5ZQ8WV0N7M2X4C9C8AB',
+      'status: active',
+      'created: 2026-12-08T10:12:00Z',
+      'updated: 2026-12-08T10:12:00Z',
+      '---',
+      '',
+      '## Focus',
+      '',
+      focus,
+    ].join('\n')
+    const result = parseTaskFile(source, 'Задача.md')
+    expect(result.broken).toBe(false)
+    if (!result.broken)
+      expect(result.task.focus).toBe(focus)
   })
 
   it('чужой заголовок закрывает раздел: его строки не читаются как фокус', () => {
@@ -547,6 +638,16 @@ describe('parseTaskFile — устойчивость к чужому', () => {
     expect(result.broken).toBe(false)
     if (!result.broken)
       expect(result.task.created_at).toBe('2026-12-08T10:12Z')
+  })
+  it('кавычки и обратные слэши в кавычках раскрываются при чтении', () => {
+    let source = replaceLine(ADR_EXAMPLE, 'category: TaskContext', 'category: "Встреча \\"у окна\\" и \\\\ слэш"')
+    source = replaceLine(source, 'tags: [ui, a11y]', 'tags: ["a\\"b", back\\slash]')
+    const result = parseTaskFile(source, 'Задача.md')
+    expect(result.broken).toBe(false)
+    if (!result.broken) {
+      expect(result.task.category).toBe('Встреча "у окна" и \\ слэш')
+      expect(result.task.tags).toEqual(['a"b', 'back\\slash'])
+    }
   })
 
   it('необязательные ключи могут отсутствовать: документ получает null и пустые списки', () => {

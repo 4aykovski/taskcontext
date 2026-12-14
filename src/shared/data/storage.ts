@@ -28,6 +28,16 @@ export interface StorageHandlers {
   metadataResolved?: () => void | Promise<void>
 }
 
+/**
+ * Свойства файла из кэша метаданных: кэш либо ещё не разобрал файл
+ * (`resolved: false`), либо разобрал — тогда `frontmatter` несёт его
+ * свойства или null, когда свойств у файла нет. Различать два повода null
+ * нужно для того, чтобы заметки без свойств не читались ради маркера.
+ */
+export type CachedFrontmatter
+  = | { resolved: true, frontmatter: Record<string, unknown> | null }
+    | { resolved: false }
+
 /** Хранилище файлов vault, каким его видит шлюз задач. */
 export interface TaskStorage {
   /** Текст файла или null, когда файла нет. */
@@ -50,8 +60,8 @@ export interface TaskStorage {
   /** Все markdown-файлы vault, пути. */
   listMarkdownFiles: () => string[]
 
-  /** Кэшированные свойства файла (`MetadataCache`); null — свойств нет или кэш не готов. */
-  cachedFrontmatter: (path: string) => Record<string, unknown> | null
+  /** Кэшированные свойства файла (`MetadataCache`) — с признаком, разобрал ли кэш файл. */
+  cachedFrontmatter: (path: string) => CachedFrontmatter
 
   /** Подписка на события; возвращает отписку. */
   subscribe: (handlers: StorageHandlers) => () => void

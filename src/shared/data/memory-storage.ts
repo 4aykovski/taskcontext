@@ -1,4 +1,4 @@
-import type { StorageHandlers, TaskStorage } from './storage'
+import type { CachedFrontmatter, StorageHandlers, TaskStorage } from './storage'
 
 /**
  * Хранилище в памяти — дубль vault для тестов тикета #7:
@@ -14,7 +14,7 @@ export interface MemoryStorageOptions {
   files?: Record<string, string>
   /**
    * Старт с непрогретым кэшем метаданных, как в onload живого Obsidian:
-   * `cachedFrontmatter` отвечает null, пока тест не вызовет
+   * `cachedFrontmatter` отвечает, что кэш не готов, пока тест не вызовет
    * `fireMetadataResolved()`. По умолчанию кэш тёплый.
    */
   unresolved?: boolean
@@ -111,12 +111,12 @@ export class MemoryTaskStorage implements TaskStorage {
     return [...this.files.keys()].filter(path => path.toLowerCase().endsWith('.md'))
   }
 
-  cachedFrontmatter(path: string): Record<string, unknown> | null {
-    const source = this.files.get(normalizePath(path))
-    if (source === undefined || !this.resolved) {
-      return null
+  cachedFrontmatter(path: string): CachedFrontmatter {
+    if (!this.resolved) {
+      return { resolved: false }
     }
-    return frontmatterOf(source)
+    const source = this.files.get(normalizePath(path))
+    return { resolved: true, frontmatter: source === undefined ? null : frontmatterOf(source) }
   }
 
   subscribe(handlers: StorageHandlers): () => void {

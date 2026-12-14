@@ -3,6 +3,7 @@ import type { SectionName } from './parse'
 import type { Task } from '@/model'
 import {
   flowTags as flowTagEntries,
+  headingLinesOutsideFences,
   headingName,
   indexKeyLines,
   MARKER_VALUE,
@@ -289,10 +290,13 @@ function sectionContent(task: Task, name: SectionName): string[] {
 function rebuildBody(task: Task, body: string[]): string[] {
   const out: string[] = []
 
+  // Настоящие заголовки: внутри ограждённого блока кода заголовка нет.
+  const headings = headingLinesOutsideFences(body)
+
   // Преамбула — строки до первого заголовка, дословно.
   let i = 0
   for (; i < body.length; i++) {
-    if (headingName(body[i]!) !== null)
+    if (headings.has(i))
       break
     out.push(body[i]!)
   }
@@ -303,7 +307,7 @@ function rebuildBody(task: Task, body: string[]): string[] {
   let pluginName: SectionName | null = null
   for (; i < body.length; i++) {
     const line = body[i]!
-    const name = headingName(line)
+    const name = headings.has(i) ? headingName(line) : null
     if (name !== null) {
       pluginName = null
       if ((SECTION_NAMES as readonly string[]).includes(name)) {

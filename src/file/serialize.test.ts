@@ -273,6 +273,40 @@ describe('serializeTaskFile — строки и кодировки', () => {
     expect(serializeTaskFile(task, source)).toBe(source)
   })
 
+  it('фокус с ограждённым блоком переживает запись побайтово', () => {
+    const focus = [
+      'Текст перед блоком.',
+      '',
+      '```sh',
+      '# установить зависимости',
+      '## и подзаголовок тоже текст',
+      'bun install',
+      '```',
+      '',
+      'Текст после блока.',
+    ].join('\n')
+    const source = replaceLine(ADR_EXAMPLE, 'Пользователь открывает строку по Ctrl+K', focus)
+    const task = parseOk(source, 'TaskContext/Запуск интерфейса TaskContext v1.md')
+    expect(task.focus).toBe(focus)
+    expect(serializeTaskFile(task, source)).toBe(source)
+  })
+
+  it('ограждённый блок в чужом разделе сохраняется дословно', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '## Plan',
+      ['## Идеи', '', '```md', '## Focus внутри блока', '# и это не заголовок', '```', '', '## Plan'].join('\n'),
+    )
+    const task = parseOk(source, 'TaskContext/Запуск интерфейса TaskContext v1.md')
+    const written = serializeTaskFile(task, source)
+    // Чужой раздел уходит в конец, но сам блок дословно: заголовки внутри
+    // блока не режут его на части и не получают пустых строк между строк.
+    const lines = written.split('\n')
+    const at = lines.indexOf('## Идеи')
+    expect(lines.slice(at, at + 6)).toEqual(['## Идеи', '', '```md', '## Focus внутри блока', '# и это не заголовок', '```'])
+    expect(parseOk(written, 'TaskContext/Запуск интерфейса TaskContext v1.md')).toEqual(task)
+  })
+
   it('чужие строки внутри раздела плагина не теряются', () => {
     const source = replaceLine(
       ADR_EXAMPLE,
@@ -321,6 +355,17 @@ describe('serializeTaskFile — значения, которые голый YAML
     const tagsLine = written.split('\n').find(line => line.startsWith('tags:'))!
     expect(tagsLine).toBe(`tags: [${SPECIAL_VALUES.map(value => `"${value}"`).join(', ')}]`)
     expect(parseTagsValue(tagsLine.slice('tags:'.length), [])?.entries).toEqual(SPECIAL_VALUES)
+  })
+
+  it('кавычки и слэши в тегах и категории читаются и пишутся той же строкой', () => {
+    const category = 'Встреча "у окна" и \\ слэш'
+    const tags = ['a"b', 'back\\slash']
+    const task = { ...parseOk(ADR_EXAMPLE, 'TaskContext/Запуск интерфейса TaskContext v1.md'), category, tags }
+    const written = serializeTaskFile(task, ADR_EXAMPLE)
+    const reparsed = parseOk(written, 'TaskContext/Запуск интерфейса TaskContext v1.md')
+    expect(reparsed.category).toBe(category)
+    expect(reparsed.tags).toEqual(tags)
+    expect(serializeTaskFile(reparsed, written)).toBe(written)
   })
 
   it('блок-список тегов хранит значения со спецсимволами в кавычках', () => {
