@@ -1,5 +1,5 @@
 import type { FileProblem } from '@/file'
-import type { Step, TaskCard, TaskStatus } from '@/model'
+import type { Relation, Step, TaskCard, TaskStatus } from '@/model'
 
 /**
  * Конверты прежнего API (ADR 0014), у которых не нашлось дома в `@/model`:
@@ -69,6 +69,11 @@ export interface StepAdvanceResult {
 export interface StepUndoAdvanceResult {
   /** Шаг, чьё завершение отменено: он снова незавершённый (`done: false`), время завершения снято. */
   done: Step
+}
+
+/** Все связи задач владельца — рёбра будущего графа (4.2), как `GET /relations` прежнего API. */
+export interface Relations {
+  items: Relation[]
 }
 
 /** Нарушенная задача в индексе: файл, который не читается по правилам формата. */

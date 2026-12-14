@@ -17,9 +17,12 @@
  * до секунды (`2026-12-14T09:41:00Z`); той же формы держатся часы шлюза.
  */
 
-export { MARKER_KEY, MARKER_VALUE } from './frontmatter'
+export { MARKER_KEY, MARKER_VALUE, RELATION_KEYS } from './frontmatter'
+export type { RelationFileKey } from './frontmatter'
 export { isTaskId, parseTaskFile, SECTION_NAMES } from './parse'
 export type { FileProblem, FileProblemPlace, ParsedTaskFile, SectionName } from './parse'
+export type { FileRelationEntry, FileRelations, Wikilink } from './relations'
+export { parseWikilink, readFileRelations, wikilinkFor, writeRelationKey } from './relations'
 export { serializeTaskFile } from './serialize'
 export { FILE_PROBLEM_TEXTS } from './texts'
 export type { FileProblemKey } from './texts'

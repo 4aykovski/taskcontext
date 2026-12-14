@@ -1,4 +1,5 @@
 import type { PluginKey } from './frontmatter'
+import type { FileRelations } from './relations'
 import type { FileProblemKey } from './texts'
 import type { BilingualText, Task, TaskStatus } from '@/model'
 import {
@@ -27,6 +28,7 @@ import {
   PLUGIN_KEYS,
   splitFrontmatter,
 } from './frontmatter'
+import { readFileRelations } from './relations'
 import { FILE_PROBLEM_TEXTS } from './texts'
 import { isValidTimestamp } from './timestamps'
 
@@ -46,9 +48,9 @@ export interface FileProblem {
   text: BilingualText
 }
 
-/** Результат чтения файла: документ задачи или сломанный файл с проблемами. */
+/** Результат чтения файла: документ задачи, разобранные ключи связей (ADR 0010) или сломанный файл с проблемами. */
 export type ParsedTaskFile
-  = | { broken: false, task: Task }
+  = | { broken: false, task: Task, relations: FileRelations }
     | { broken: true, title: string, id: string | null, problems: FileProblem[] }
 
 /** ULID в верхнем регистре: 26 символов Crockford base32 без I, L, O, U. */
@@ -93,6 +95,9 @@ export function parseTaskFile(source: string, path: string): ParsedTaskFile {
   const firstLineNumber = lines.length - body.length + 1
   // Без блока свойств разбор ключей каскадом даёт маркер и обязательные ключи.
   const props = readProperties(front ?? [], add)
+  // Связи читаются отдельно от ключей плагина: файл их отдаёт сырыми записями —
+  // рёбра и карточки соседей строит индекс шлюза (#7), а не разбор файла.
+  const relations = readFileRelations(front ?? [])
   const rawBody = readBody(body, add, firstLineNumber)
   const task = props.taskId === null ? null : assembleTask(props, rawBody, title, props.taskId)
 
@@ -104,7 +109,7 @@ export function parseTaskFile(source: string, path: string): ParsedTaskFile {
 
   if (problems.length > 0 || task === null)
     return { broken: true, title, id: props.id, problems }
-  return { broken: false, task }
+  return { broken: false, task, relations }
 }
 
 // ——— свойства ———

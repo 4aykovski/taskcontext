@@ -104,3 +104,14 @@ export function updateTask(task: Task, patch: TaskUpdateRequest, deps: DomainDep
 function sameTags(before: string[], after: string[]): boolean {
   return before.length === after.length && before.every((tag, index) => tag === after[index])
 }
+
+/**
+ * Сдвигает `updated_at` задачи — вторая запись операции над связью
+ * (ADR 0010: «связь сдвигает `updated` у обеих задач»). Других перемен
+ * документ не несёт.
+ */
+export function touchTask(task: Task, deps: DomainDeps): Task {
+  const next = cloneTask(task)
+  next.updated_at = deps.now()
+  return next
+}

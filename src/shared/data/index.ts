@@ -16,6 +16,7 @@ export type { StorageHandlers, TaskStorage } from './storage'
 export { baseName, joinPath, parentPath } from './storage'
 export type {
   BrokenTaskItem,
+  Relations,
   SearchResult,
   StepAdvanceResult,
   StepUndoAdvanceResult,

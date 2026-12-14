@@ -48,6 +48,7 @@ function holdableStorage(files: Map<string, string>) {
     },
     listMarkdownFiles: () => [...files.keys()],
     cachedFrontmatter: () => ({ resolved: false }),
+    resolveLink: () => null,
     subscribe: () => () => {},
   }
   const holdNext = (): void => {
@@ -146,6 +147,7 @@ describe('TaskIndex — кэш метаданных и чтения', () => {
       },
       listMarkdownFiles: () => [...files.keys()],
       cachedFrontmatter: path => (resolved ? { resolved: true, frontmatter: frontmatter.get(path) ?? null } : { resolved: false }),
+      resolveLink: () => null,
       subscribe: () => () => {},
     }
     return { storage, reads }
@@ -211,6 +213,7 @@ describe('TaskIndex — перестроение', () => {
       },
       listMarkdownFiles: () => [...files.keys()],
       cachedFrontmatter: () => ({ resolved: false }),
+      resolveLink: () => null,
       subscribe: () => () => {},
     }
     const index = new TaskIndex(storage)

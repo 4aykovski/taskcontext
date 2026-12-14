@@ -26,6 +26,8 @@ describe('FIELD_RULE_TEXTS — тексты правил полей', () => {
       'question_text_max',
       'question_text_required',
       'relation_explanation_max',
+      'relation_self_reference',
+      'relation_type_unknown',
       'step_description_max',
       'step_title_max',
       'step_title_required',

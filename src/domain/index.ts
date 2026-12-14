@@ -29,6 +29,13 @@ export {
   reopenQuestion,
   resolveQuestion,
 } from './questions'
+export type { RelationEdge, RelationEndpoints } from './relations'
+export {
+  epicWouldCycle,
+  hasRelation,
+  relationEndpoints,
+  relationIdOf,
+} from './relations'
 export {
   archiveTask,
   completeTask,
@@ -42,4 +49,4 @@ export {
   undoAdvanceStep,
   updateStep,
 } from './steps'
-export { createTask, updateTask } from './task'
+export { createTask, touchTask, updateTask } from './task'

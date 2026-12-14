@@ -58,6 +58,27 @@ describe('serializeTaskFile — round-trip примера ADR 0009', () => {
   })
 })
 
+describe('serializeTaskFile — ключи связей (ADR 0010)', () => {
+  /** Пример ADR 0009 с дополнительным ключом связей в блочной форме. */
+  const RELATION_FILE = ADR_EXAMPLE.replace(
+    'epic: ["[[Запуск интерфейса TaskContext v1|нужна общая командная строка]]"]',
+    'blocked_by:\n  - "[[Миграция платёжного вебхука]]"',
+  )
+
+  it('нетронутые ключи связей сохраняются дословно, включая блочную форму', () => {
+    const task = parseOk(RELATION_FILE, 'TaskContext/Задача.md')
+    expect(serializeTaskFile(task, RELATION_FILE)).toBe(RELATION_FILE)
+  })
+
+  it('правка документа не переписывает ключи связей в каноническую форму', () => {
+    const task = parseOk(RELATION_FILE, 'TaskContext/Задача.md')
+    const written = serializeTaskFile({ ...task, focus: 'Другая цель.', updated_at: '2026-12-14T10:00:00Z' }, RELATION_FILE)
+
+    expect(written).toContain('blocked_by:\n  - "[[Миграция платёжного вебхука]]"')
+    expect(written).toContain('Другая цель.')
+  })
+})
+
 describe('serializeTaskFile — файл после редактора Obsidian', () => {
   it('чужие ключи, чужой раздел, преамбула и формы времён сохраняются побайтово', () => {
     const task = parseOk(EDITOR_FILE, 'Встречи/Обсуждение формата.md')

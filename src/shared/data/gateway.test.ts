@@ -96,6 +96,7 @@ function wrappedStorage(base: MemoryTaskStorage, corrupt?: (source: string) => s
     rename: (path, newPath) => base.rename(path, newPath),
     listMarkdownFiles: () => base.listMarkdownFiles(),
     cachedFrontmatter: path => base.cachedFrontmatter(path),
+    resolveLink: (linkpath, sourcePath) => base.resolveLink(linkpath, sourcePath),
     subscribe: handlers => base.subscribe(handlers),
   }
 }
@@ -269,6 +270,7 @@ describe('Шлюз: запись, которую файл не удержит', 
       rename: (path, newPath) => base.rename(path, newPath),
       listMarkdownFiles: () => base.listMarkdownFiles(),
       cachedFrontmatter: path => base.cachedFrontmatter(path),
+      resolveLink: () => null,
       subscribe: handlers => base.subscribe(handlers),
     }
     const gateway = await createTaskGateway({ storage, now: () => T0, nextId: () => testId(1), getTasksFolder: () => 'Задачи' })
@@ -919,6 +921,7 @@ describe('Шлюз: подписка', () => {
       },
       listMarkdownFiles: () => [...files.keys()].filter(path => path.endsWith('.md')),
       cachedFrontmatter: () => ({ resolved: false }),
+      resolveLink: () => null,
       subscribe: () => () => {},
     }
     let issuedIds = 0
