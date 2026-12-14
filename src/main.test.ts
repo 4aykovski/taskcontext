@@ -501,7 +501,7 @@ describe('Проводка вида сводки и окна новой зада
     }
 
     expect(view.getViewType()).toBe(VIEW_TYPE_SUMMARY)
-    expect(view.getDisplayText()).toBe('TaskContext: сводка')
+    expect(view.getDisplayText()).toBe('TaskContext: Summary')
     expect(view.getIcon()).toBe('layout-list')
 
     await view.setState({ status: 'archived' }, {})

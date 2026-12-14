@@ -2,6 +2,7 @@
 import type { Step } from '@/model'
 import { PhCheck } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { createDraftRise, createStepExpansion, createStepViewFocus } from '@/modules/tasks/composables/step-expansion'
 import { relativeTimeLabel } from '@/shared/lib/dates'
 import NextStepInput from './NextStepInput.vue'
@@ -87,11 +88,11 @@ const expansion = createStepExpansion('desc', () => !props.readonly)
 
 /** Время завершения строки лога: краткая форма, полная — в подсказке. */
 function completedLabel(step: Step) {
-  return relativeTimeLabel(step.completed_at ?? '')
+  return relativeTimeLabel(step.completed_at ?? '', interfaceLocale())
 }
 
 /** «начато …» — полная форма относительного времени (дизайн §6.5). */
-const startedLabel = computed(() => relativeTimeLabel(props.current.started_at).full)
+const startedLabel = computed(() => relativeTimeLabel(props.current.started_at, interfaceLocale()).full)
 
 /** Строки лога: во время черновика завершаемый шаг идёт первым («сейчас»). */
 const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {

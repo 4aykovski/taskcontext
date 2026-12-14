@@ -5,7 +5,7 @@ import type { Task, TaskCard } from '@/model'
 import { PhGraph, PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { resolveText } from '@/model'
-import { STATUS_BY_VALUE, STATUS_TABS } from '@/modules/summary/statuses'
+import { STATUS_BY_VALUE, STATUS_TABS, statusMetaText } from '@/modules/summary/statuses'
 import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
 import { Button } from '@/shared/ui/button'
 import { interfaceLocale } from '../../composables/locale'
@@ -90,7 +90,7 @@ const relationViews = computed(() => relations.value.map((relation) => {
     title: relationNeighbourTitle(relation),
     jump: epicJumpTarget(relation, props.task.id),
     missing: isRelationMissing(relation),
-    meta: other === null ? '' : [other.category, STATUS_BY_VALUE[other.status].meta].filter(Boolean).join(' · '),
+    meta: other === null ? '' : [other.category, statusMetaText(other.status, locale)].filter(Boolean).join(' · '),
     dot: other === null ? 'bg-fg-3' : STATUS_BY_VALUE[other.status].dot,
     ariaLabel: relationDeleteLabel(relation),
   }
@@ -293,7 +293,7 @@ function cancelExplanation(relationId: string): void {
                 <optgroup
                   v-for="group in targetGroups"
                   :key="group.value"
-                  :label="group.single"
+                  :label="resolveText(group.single, locale)"
                 >
                   <option
                     v-for="candidate in group.items"

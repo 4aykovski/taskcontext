@@ -7,6 +7,7 @@ import {
   monthTitle,
   parseISODate,
   toISODate,
+  WEEKDAYS,
 } from './calendar'
 
 describe('calendar', () => {
@@ -42,8 +43,15 @@ describe('calendar', () => {
     expect(toISODate(addMonths(new Date(2028, 0, 31), 1))).toBe('2028-02-29')
   })
 
-  it('подписывает шапку и полную дату по-русски', () => {
-    expect(monthTitle(2026, 11)).toBe('Декабрь 2026')
-    expect(fullDateLabel(new Date(2026, 11, 10))).toBe('10 декабря 2026 г.')
+  it('подписывает шапку, неделю и полную дату по-русски', () => {
+    expect(monthTitle(2026, 11, 'ru')).toBe('Декабрь 2026')
+    expect(WEEKDAYS.ru).toEqual(['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'])
+    expect(fullDateLabel(new Date(2026, 11, 10), 'ru')).toBe('10 декабря 2026 г.')
+  })
+
+  it('подписывает шапку, неделю и полную дату по-английски', () => {
+    expect(monthTitle(2026, 11, 'en')).toBe('December 2026')
+    expect(WEEKDAYS.en).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+    expect(fullDateLabel(new Date(2026, 11, 10), 'en')).toBe('December 10, 2026')
   })
 })

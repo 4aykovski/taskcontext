@@ -78,11 +78,29 @@ mock.module('obsidian', () => ({
   TFile: FakeTFile,
   FileView: MockFileView,
   WorkspaceLeaf: FakeLeaf,
+  // Подпись команды резолвится при регистрации по языку Obsidian.
+  moment: Object.assign(() => 'ru', { locale: () => 'ru' }),
 }))
 
 // Динамический импорт обязателен: подмена модуля должна отработать до первой загрузки.
 const { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } = await import('@/views/view-types')
 const { registerNavigationCommands, resolveTaskFile, TASK_CONTEXT_COMMANDS } = await import('./commands')
+const { resolveText } = await import('@/model')
+
+/** Одна запись таблицы: оба языка есть, непустые и разные (ADR 0008). */
+function expectBilingual(name: string, text: { ru: string, en: string }): void {
+  expect(text.ru.trim(), `${name}: пустой ru`).not.toBe('')
+  expect(text.en.trim(), `${name}: пустой en`).not.toBe('')
+  expect(text.ru, `${name}: ru совпал с en`).not.toBe(text.en)
+}
+
+describe('TASK_CONTEXT_COMMANDS — таблица подписей двуязычная', () => {
+  it('у каждой команды есть ru и en, обе непустые и разные', () => {
+    expect(TASK_CONTEXT_COMMANDS.length).toBeGreaterThan(0)
+    for (const command of TASK_CONTEXT_COMMANDS)
+      expectBilingual(`commands.${command.id}`, command.name)
+  })
+})
 
 /** Что навигатор получил от команд. */
 const navigatorCalls: Array<{ method: string, args: unknown[] }> = []
@@ -151,7 +169,8 @@ describe('Команды Obsidian', () => {
     expect(registered).toHaveLength(TASK_CONTEXT_COMMANDS.length)
     for (const [index, spec] of TASK_CONTEXT_COMMANDS.entries()) {
       expect(registered[index]?.id).toBe(spec.id)
-      expect(registered[index]?.name).toBe(spec.name)
+      // Подпись двуязычная (ADR 0008), в палитру уходит строка языка Obsidian.
+      expect(registered[index]?.name).toBe(resolveText(spec.name, 'ru'))
     }
   })
 

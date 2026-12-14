@@ -3,9 +3,12 @@ import type { ViewMount } from './mount'
 import type TaskContextPlugin from '@/main'
 import { TextFileView, TFile } from 'obsidian'
 import { ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { TASK_PAGE_HOST_KEY } from '@/modules/tasks/composables/page-host'
 import { RELATIONS_DEPS } from '@/modules/tasks/composables/relations-deps'
 import TaskPage from '@/modules/tasks/pages/TaskPage.vue'
+import { ENTRY_POINT_TEXTS } from '@/navigation/entry-point-texts'
 import { mountViewScreen } from './mount'
 import { TaskViewModel } from './task-view-model'
 import { VIEW_TYPE_TASK } from './view-types'
@@ -106,8 +109,9 @@ export class TaskView extends TextFileView {
     }
 
     // Тумблер заголовка вида: та же вкладка переключается на markdown,
-    // пометка выбора и перевод — в навигаторе (ADR 0011).
-    this.addAction('file-text', 'Как markdown', () => {
+    // пометка выбора и перевод — в навигаторе (ADR 0011). Подпись — на
+    // языке Obsidian при загрузке: смена языка идёт перезапуском (ADR 0008).
+    this.addAction('file-text', resolveText(ENTRY_POINT_TEXTS.openAsMarkdown, interfaceLocale()), () => {
       const path = this.model.filePath.value
       if (path !== '')
         this.model.host().navigator.openMarkdown(this.leaf, path)

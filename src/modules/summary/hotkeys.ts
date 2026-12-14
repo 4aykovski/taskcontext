@@ -1,4 +1,5 @@
 import type { ListLoader } from './composables/use-summary-tasks'
+import type { Locale } from '@/model'
 import type { TaskNavigator } from '@/navigation/navigator'
 import type { TaskListParams } from '@/shared/data'
 import { registerHotkeyCommand } from '@/modules/hotkeys/registry'
@@ -33,6 +34,8 @@ export interface SummaryNumbersHotkeyDeps {
   remember?: (ids: readonly string[]) => void
   /** Параметры вида: подставка в тестах; по умолчанию — состояние сводки. */
   params?: () => TaskListParams
+  /** Язык тостов — язык Obsidian: вид сводки даёт `interfaceLocale`, тест — фиксированный. */
+  locale: () => Locale
 }
 
 /**
@@ -50,6 +53,7 @@ export function registerSummaryNumbersHotkey(deps: SummaryNumbersHotkeyDeps): ()
     remember: deps.remember ?? useSummaryNumbers().remember,
     params: deps.params ?? (() => summaryListParams(useSummaryView().state.value)),
     load: deps.load,
+    locale: deps.locale,
   })
 
   return registerHotkeyCommand({

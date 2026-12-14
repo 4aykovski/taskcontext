@@ -1,7 +1,10 @@
 import type { App, Plugin, TFile, WorkspaceLeaf } from 'obsidian'
 import type { TaskNavigator } from './navigator'
+import type { BilingualText } from '@/model'
 import { FileView } from 'obsidian'
+import { resolveText } from '@/model'
 import { isEditableTarget } from '@/modules/hotkeys/editable-target'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { fileAtPath, isTaskPath } from './task-file'
 import { isTaskcontextViewActive } from './workspace'
@@ -33,8 +36,8 @@ export interface NavigationCommandDeps {
 export interface TaskContextCommandSpec {
   /** id без префикса плагина: в палитре Obsidian — `taskcontext:<id>`. */
   readonly id: string
-  /** Подпись в палитре Obsidian и в блоке «Горячие клавиши» профиля. */
-  readonly name: string
+  /** Подпись в палитре Obsidian и в блоке «Горячие клавиши» профиля, на двух языках (ADR 0008). */
+  readonly name: BilingualText
   /**
    * Правило «когда молчать» и действие (§3.5): null — команда молчит
    * (не тот вид, поле ввода, нет задачи); действие исполняет
@@ -58,7 +61,7 @@ function readyForViewCommand(app: App, deps: NavigationCommandDeps): boolean {
 export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   {
     id: 'open-summary',
-    name: 'Открыть сводку',
+    name: { ru: 'Открыть сводку', en: 'Open summary' },
     resolve: (app, deps) =>
       readyForViewCommand(app, deps)
         ? () => deps.navigator.openSummary()
@@ -66,7 +69,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'open-graph',
-    name: 'Открыть граф связей',
+    name: { ru: 'Открыть граф связей', en: 'Open relations graph' },
     resolve: (app, deps) =>
       readyForViewCommand(app, deps)
         ? () => deps.navigator.openGlobalGraph()
@@ -74,7 +77,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'open-task',
-    name: 'Открыть как задачу',
+    name: { ru: 'Открыть как задачу', en: 'Open as task' },
     resolve: (app, deps) => {
       const file = resolveTaskFile(app)
       if (file === null || isEditableTarget(deps.activeElement()))
@@ -88,7 +91,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'new-task',
-    name: 'Создать задачу',
+    name: { ru: 'Создать задачу', en: 'New task' },
     resolve: (app, deps) =>
       readyForViewCommand(app, deps)
         ? () => deps.openNewTask()
@@ -96,7 +99,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'show-on-graph',
-    name: 'Показать на графе',
+    name: { ru: 'Показать на графе', en: 'Show on graph' },
     resolve: (app, deps) => {
       const file = resolveTaskFile(app)
       if (file === null || isEditableTarget(deps.activeElement()))
@@ -111,12 +114,13 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
 ]
 
-/** Регистрирует команды навигации на плагине: id и подпись — из таблицы. */
+/** Регистрирует команды навигации на плагине: id и подпись — из таблицы, на языке Obsidian (ADR 0008). */
 export function registerNavigationCommands(plugin: Plugin, deps: NavigationCommandDeps): void {
+  const locale = interfaceLocale()
   for (const command of TASK_CONTEXT_COMMANDS) {
     plugin.addCommand({
       id: command.id,
-      name: command.name,
+      name: resolveText(command.name, locale),
       checkCallback: (checking: boolean) => {
         const run = command.resolve(plugin.app, deps)
         if (run === null)

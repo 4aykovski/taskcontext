@@ -131,6 +131,7 @@ export class SummaryViewModel {
       this.unregisterHotkey = registerSummaryNumbersHotkey({
         navigator: this.deps.navigator,
         load: params => this.deps.gateway.listTasks(params),
+        locale: this.deps.locale,
       })
     }
   }

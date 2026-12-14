@@ -1,4 +1,6 @@
 import type { App } from 'obsidian'
+import type { Locale } from '@/model'
+import { resolveText } from '@/model'
 import { TASK_CONTEXT_COMMANDS } from '@/navigation/commands'
 
 /**
@@ -104,9 +106,9 @@ function customHotkeys(app: App, commandId: string): ObsidianHotkey[] {
  * пользователя; без назначения — пустой список ключей, подпись «не назначено»
  * рисует компонент.
  */
-export function profileHotkeyRows(app: App, apple: boolean): HotkeyRow[] {
+export function profileHotkeyRows(app: App, apple: boolean, locale: Locale): HotkeyRow[] {
   return PROFILE_COMMANDS.map(({ id, name }) => ({
-    name,
+    name: resolveText(name, locale),
     keys: formatHotkeys(customHotkeys(app, id), apple),
   }))
 }

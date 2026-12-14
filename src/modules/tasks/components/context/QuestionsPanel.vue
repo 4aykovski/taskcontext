@@ -54,7 +54,7 @@ const openCount = computed(() => openQuestionCount(props.task))
 
 /** Подпись «решено 12 дек»: решённый вопрос всегда несёт resolved_at. */
 function resolvedLabel(question: Question): string {
-  return question.resolved_at ? `решено ${formatTimestamp(question.resolved_at)}` : 'решено'
+  return question.resolved_at ? `решено ${formatTimestamp(question.resolved_at, interfaceLocale())}` : 'решено'
 }
 
 /** Фокус в поле нового вопроса. */

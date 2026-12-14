@@ -351,7 +351,7 @@ async function remove(note: Note): Promise<void> {
                 :datetime="note.created_at"
                 class="text-xs leading-none text-fg-3"
               >
-                {{ formatNoteTime(note.created_at) }}<span
+                {{ formatNoteTime(note.created_at, interfaceLocale()) }}<span
                   v-if="isEdited(note)"
                 > · изменено</span>
               </time>

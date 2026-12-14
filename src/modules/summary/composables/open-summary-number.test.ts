@@ -60,6 +60,7 @@ function setup(ids: readonly string[], view: TaskListParams = { status: 'active'
     },
     params: () => view,
     load,
+    locale: () => 'ru',
   })
   return { memory, load, opened, navigator, open }
 }
@@ -72,14 +73,21 @@ beforeEach(() => {
 
 describe('summaryCountToast — тост о доступных номерах', () => {
   it('пустая память — «В сводке нет задач»', () => {
-    expect(summaryCountToast(0)).toBe('В сводке нет задач')
+    expect(summaryCountToast(0, 'ru')).toBe('В сводке нет задач')
+    expect(summaryCountToast(0, 'en')).toBe('The summary has no tasks')
   })
 
   it('формы числа: 1 задача, 2–4 задачи, 5+ задач', () => {
-    expect(summaryCountToast(1)).toBe('В сводке всего 1 задача')
-    expect(summaryCountToast(2)).toBe('В сводке всего 2 задачи')
-    expect(summaryCountToast(5)).toBe('В сводке всего 5 задач')
-    expect(summaryCountToast(10)).toBe('В сводке всего 10 задач')
+    expect(summaryCountToast(1, 'ru')).toBe('В сводке всего 1 задача')
+    expect(summaryCountToast(2, 'ru')).toBe('В сводке всего 2 задачи')
+    expect(summaryCountToast(5, 'ru')).toBe('В сводке всего 5 задач')
+    expect(summaryCountToast(10, 'ru')).toBe('В сводке всего 10 задач')
+  })
+
+  it('по-английски две формы: 1 task, 2 tasks', () => {
+    expect(summaryCountToast(1, 'en')).toBe('The summary has 1 task')
+    expect(summaryCountToast(2, 'en')).toBe('The summary has 2 tasks')
+    expect(summaryCountToast(10, 'en')).toBe('The summary has 10 tasks')
   })
 })
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { PhCalendarBlank, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import {
   addDays,
   addMonths,
@@ -48,8 +49,12 @@ const view = ref({ year: focusDate.value.getFullYear(), month: focusDate.value.g
 
 const selected = computed(() => (deadline.value ? parseISODate(deadline.value) : null))
 const days = computed(() => monthGrid(view.value.year, view.value.month))
-const title = computed(() => monthTitle(view.value.year, view.value.month))
-const display = computed(() => (deadline.value ? formatDate(deadline.value) : ''))
+
+// Язык Obsidian: смена языка применяется перезапуском (ADR 0008).
+const locale = interfaceLocale()
+
+const title = computed(() => monthTitle(view.value.year, view.value.month, locale))
+const display = computed(() => (deadline.value ? formatDate(deadline.value, locale) : ''))
 
 /** Дата для открытия: выбранная или сегодня. */
 function initialDate(): Date {
@@ -243,7 +248,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
             aria-hidden="true"
           >
             <span
-              v-for="weekday in WEEKDAYS"
+              v-for="weekday in WEEKDAYS[locale]"
               :key="weekday"
             >{{ weekday }}</span>
           </div>
@@ -262,7 +267,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
               :tabindex="isSameDay(day, focusDate) ? 0 : -1"
               :aria-pressed="selected ? isSameDay(day, selected) : false"
               :aria-current="isToday(day) ? 'date' : undefined"
-              :aria-label="fullDateLabel(day)"
+              :aria-label="fullDateLabel(day, locale)"
               class="flex size-9 items-center justify-center rounded-md text-[13px] transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
               :class="[
                 day.getMonth() !== view.month ? 'text-fg-3/60' : 'text-fg-2',

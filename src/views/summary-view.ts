@@ -67,7 +67,8 @@ export class SummaryView extends ItemView {
   }
 
   override getDisplayText(): string {
-    return 'TaskContext: сводка'
+    // Префикс бренда не переводится (ADR 0008): подпись одна на оба языка.
+    return 'TaskContext: Summary'
   }
 
   override getIcon(): string {

@@ -1,11 +1,27 @@
 import type { ListLoader } from './use-summary-tasks'
+import type { BilingualText, Locale } from '@/model'
 import type { TaskNavigator } from '@/navigation/navigator'
 import type { TaskListParams } from '@/shared/data'
+import { resolveText } from '@/model'
 import { plural } from '@/shared/lib/dates'
 import { showToast } from '@/shared/ui/toast'
 import { SUMMARY_NUMBER_COUNT } from '../card-number'
 
-/** Зависимости перехода по номеру: в приложении — память, вид и шлюз сводки. */
+/** Тексты перехода по номеру (дизайн §3.5) на двух языках (ADR 0008). */
+export const TEXTS = {
+  /** Тост: промах мимо всех номеров — задач в сводке нет вовсе. */
+  empty: { ru: 'В сводке нет задач', en: 'The summary has no tasks' },
+  /** Причина неудачи загрузки списка, если шлюз не объяснил сам. */
+  listFailed: { ru: 'Не удалось загрузить список сводки', en: 'Failed to load the summary list' },
+} satisfies Record<string, BilingualText>
+
+/** Формы слова «задача» для счётчика тоста: русские три, английские две. */
+const TASK_FORMS = {
+  ru: { one: 'задача', few: 'задачи', many: 'задач' },
+  en: { one: 'task', many: 'tasks' },
+} as const
+
+/** Зависимости перехода по номеру: в приложении — память, вид, шлюз и язык сводки. */
 export interface OpenSummaryNumberDeps {
   /** Id карточек с номером — в порядке последнего показанного списка. */
   numbers: () => readonly string[]
@@ -15,21 +31,21 @@ export interface OpenSummaryNumberDeps {
   params: () => TaskListParams
   /** Загружает страницу списка: шлюз в приложении, подставка в тестах. */
   load: ListLoader
+  /** Язык тостов — язык Obsidian: вид сводки даёт `interfaceLocale`, тест — фиксированный. */
+  locale: () => Locale
 }
-
-/** Причина неудачи загрузки списка для тоста, если шлюз не объяснил сам. */
-const LIST_FAILED_MESSAGE = 'Не удалось загрузить список сводки'
 
 /**
  * Тост о числе задач сводки (дизайн §3.3): какой номер ни нажми, задачи с
- * ним нет. 1 — «задача», 2–4 — «задачи», иначе «задач»; число не больше десяти.
+ * ним нет. По-русски 1 — «задача», 2–4 — «задачи», иначе «задач»; по-английски
+ * 1 — «task», иначе «tasks»; число не больше десяти.
  */
-export function summaryCountToast(count: number): string {
+export function summaryCountToast(count: number, locale: Locale): string {
   if (count === 0)
-    return 'В сводке нет задач'
+    return resolveText(TEXTS.empty, locale)
 
-  const word = plural(count, 'задача', 'задачи', 'задач')
-  return `В сводке всего ${count} ${word}`
+  const word = plural(count, locale, TASK_FORMS[locale])
+  return locale === 'en' ? `The summary has ${count} ${word}` : `В сводке всего ${count} ${word}`
 }
 
 /**
@@ -38,6 +54,8 @@ export function summaryCountToast(count: number): string {
  * вида, затем переход.
  */
 export function createOpenSummaryNumber(deps: OpenSummaryNumberDeps) {
+  const locale = deps.locale
+
   /** Загрузка начала списка в полёте: повторный промах не запускает второго запроса. */
   let loading = false
 
@@ -64,7 +82,7 @@ export function createOpenSummaryNumber(deps: OpenSummaryNumberDeps) {
       catch (cause) {
         // Причина — текст ошибки шлюза; память прежняя, следующее нажатие
         // пробует снова.
-        showToast(cause instanceof Error && cause.message !== '' ? cause.message : LIST_FAILED_MESSAGE)
+        showToast(cause instanceof Error && cause.message !== '' ? cause.message : resolveText(TEXTS.listFailed, locale()))
         return
       }
       finally {
@@ -75,7 +93,7 @@ export function createOpenSummaryNumber(deps: OpenSummaryNumberDeps) {
       id = ids[number - 1]
 
       if (id === undefined) {
-        showToast(summaryCountToast(ids.length))
+        showToast(summaryCountToast(ids.length, locale()))
         return
       }
     }

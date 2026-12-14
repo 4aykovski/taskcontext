@@ -54,6 +54,8 @@ function setup(memory: readonly string[] = [], params: TaskListParams = { status
       ids = next
     },
     params: () => params,
+    // Язык тостов фиксированный: подстановки Obsidian у теста нет.
+    locale: () => 'ru',
   })
   unregisters.push(unregister)
   return { opened, navigator, unregister }

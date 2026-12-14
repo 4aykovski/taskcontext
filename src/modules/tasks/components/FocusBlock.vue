@@ -3,6 +3,7 @@ import type { Task } from '@/model'
 import type { TaskActionEvents } from '@/modules/tasks/composables/task-transitions'
 import { PhCalendarBlank, PhFolder, PhStack } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { isEpicTask } from '@/modules/tasks/composables/relation-roles'
 import { formatDate, isOverdue } from '@/shared/lib/dates'
 import TaskActions from './TaskActions.vue'
@@ -40,7 +41,7 @@ function focusMain() {
 defineExpose({ focusTitle, focusEdit, focusMain })
 
 /** Дата дедлайна для мета-строки; `null` — дедлайна нет. */
-const deadlineLabel = computed(() => (props.task.deadline ? formatDate(props.task.deadline) : null))
+const deadlineLabel = computed(() => (props.task.deadline ? formatDate(props.task.deadline, interfaceLocale()) : null))
 
 /** Просроченность считает клиент по своей тайм-зоне (дизайн §7.3). */
 const deadlineOverdue = computed(() => isOverdue(props.task.deadline))

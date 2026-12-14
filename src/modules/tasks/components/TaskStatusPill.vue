@@ -3,6 +3,7 @@ import type { Component } from 'vue'
 import type { Task } from '@/model'
 import { PhArchive, PhCheckCircle, PhCircle } from '@phosphor-icons/vue'
 import { computed } from 'vue'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { formatTimestamp } from '@/shared/lib/dates'
 
 /**
@@ -23,7 +24,7 @@ interface PillView {
 
 const view = computed<PillView>(() => {
   if (props.task.status === 'completed') {
-    const date = props.task.completed_at ? formatTimestamp(props.task.completed_at) : null
+    const date = props.task.completed_at ? formatTimestamp(props.task.completed_at, interfaceLocale()) : null
     return {
       icon: PhCheckCircle,
       label: date ? `Завершена ${date}` : 'Завершена',
@@ -33,7 +34,7 @@ const view = computed<PillView>(() => {
   }
 
   if (props.task.status === 'archived') {
-    const date = props.task.archived_at ? formatTimestamp(props.task.archived_at) : null
+    const date = props.task.archived_at ? formatTimestamp(props.task.archived_at, interfaceLocale()) : null
     return {
       icon: PhArchive,
       label: date ? `В архиве с ${date}` : 'В архиве',

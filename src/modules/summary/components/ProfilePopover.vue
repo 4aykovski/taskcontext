@@ -5,10 +5,13 @@ import { PhUserCircle } from '@phosphor-icons/vue'
 import { Platform } from 'obsidian'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { Kbd } from '@/shared/ui/kbd'
 import { usePortalTarget } from '@/views/portal'
 import { profileHotkeyRows } from '../obsidian-hotkeys'
 import { STATUS_TABS } from '../statuses'
+import { TEXTS } from './profile-popover.texts'
 
 /**
  * Профиль в панели инструментов сводки (§2.3 без имени пользователя — в
@@ -32,13 +35,16 @@ const emit = defineEmits<{
 
 const portalTarget = usePortalTarget()
 
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
+
 /** Строки «Горячие клавиши»: пустые до первого открытия поповера. */
 const hotkeyRows = ref<Array<{ name: string, keys: string[] }>>([])
 
 /** Открытие: назначения хоткеев могли измениться в настройках Obsidian. */
 function onOpenChange(open: boolean): void {
   if (open) {
-    hotkeyRows.value = profileHotkeyRows(props.app, Platform.isMacOS)
+    hotkeyRows.value = profileHotkeyRows(props.app, Platform.isMacOS, locale)
     emit('opened')
   }
 }
@@ -53,7 +59,7 @@ function onOpenChange(open: boolean): void {
     >
       <button
         type="button"
-        aria-label="Профиль"
+        :aria-label="resolveText(TEXTS.profileAria, locale)"
         class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
       >
         <PhUserCircle
@@ -94,7 +100,7 @@ function onOpenChange(open: boolean): void {
                 class="size-2 shrink-0 rounded-full"
                 :class="tab.dot"
               />
-              {{ tab.label }}
+              {{ resolveText(tab.label, locale) }}
             </span>
           </button>
         </div>
@@ -107,7 +113,7 @@ function onOpenChange(open: boolean): void {
           <span
             class="text-xs tracking-[0.06em] uppercase text-fg-3"
           >
-            Горячие клавиши
+            {{ resolveText(TEXTS.hotkeys, locale) }}
           </span>
           <div
             class="flex flex-col gap-1 text-[13px] text-fg-3"
@@ -129,7 +135,7 @@ function onOpenChange(open: boolean): void {
               <span
                 v-else
                 class="text-fg-3"
-              >Не назначено</span>
+              >{{ resolveText(TEXTS.unassigned, locale) }}</span>
               {{ row.name }}
             </span>
           </div>
