@@ -1,9 +1,9 @@
 import type { TaskStorage } from './storage'
 import type { BrokenTaskItem } from './types'
 import type { FileProblem, FileRelationEntry, ParsedTaskFile, RelationFileKey } from '@/file'
-import type { BilingualText, Relation, Task, TaskRelation } from '@/model'
+import type { Relation, Task, TaskRelation } from '@/model'
 import { relationIdOf } from '@/domain'
-import { MARKER_KEY, MARKER_VALUE, parseTaskFile, RELATION_KEYS } from '@/file'
+import { DUPLICATE_ID_TEXT, MARKER_KEY, MARKER_VALUE, parseTaskFile, RELATION_KEYS } from '@/file'
 import { parseFrontmatterKeyLine, parseScalarValue, splitFrontmatter } from '@/file/frontmatter'
 
 /**
@@ -17,12 +17,6 @@ import { parseFrontmatterKeyLine, parseScalarValue, splitFrontmatter } from '@/f
  * id — нарушение для обоих: оба помечаются проблемой повтора и оба
  * закрываются для записи, пока дубль не исчезнет.
  */
-
-/** Текст проблемы «два файла с одним id» — на двух языках из модели. */
-export const DUPLICATE_ID_TEXT: BilingualText = {
-  ru: 'Два файла претендуют на одну задачу: id повторяется в двух файлах',
-  en: 'Two files claim the same task: the id repeats across two files',
-}
 
 const DUPLICATE_ID_PROBLEM: FileProblem = { place: { kind: 'key', key: 'id' }, text: DUPLICATE_ID_TEXT }
 

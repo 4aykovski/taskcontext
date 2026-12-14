@@ -205,6 +205,21 @@ export const CONFLICT_TEXTS: Record<ConflictCode, BilingualText> = {
   },
 }
 
+/** Ключи «не найдено»: пропавшая задача или связь между задачами. */
+export type NotFoundKey = 'task_not_found' | 'relation_not_found'
+
+/** Тексты «не найдено»: строку для языка выбирает `resolveText` (ADR 0014). */
+export const NOT_FOUND_TEXTS: Record<NotFoundKey, BilingualText> = {
+  task_not_found: {
+    ru: 'Задача не найдена',
+    en: 'The task is not found',
+  },
+  relation_not_found: {
+    ru: 'Связь не найдена',
+    en: 'The relation is not found',
+  },
+}
+
 /**
  * Выбор языка двуязычного текста — единственная точка, где текст
  * превращается в строку; интерфейс и тесты #5 зовут её с нужным языком.

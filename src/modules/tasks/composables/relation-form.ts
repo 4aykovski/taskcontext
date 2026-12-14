@@ -1,5 +1,5 @@
 import type { ComputedRef, Ref } from 'vue'
-import type { Locale, RelationType, Task, TaskRelationCreateRequest } from '@/model'
+import type { BilingualText, Locale, RelationType, Task, TaskRelationCreateRequest } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { computed, ref } from 'vue'
 import { ConflictError, NotFoundError, resolveText, ValidationError } from '@/model'
@@ -21,22 +21,29 @@ export interface RelationNavigator {
   openTask: (id: string) => void
 }
 
+/** Запасные тексты формы: причина не объясняется типом ошибки — показывает запасной. */
+const FALLBACK_TEXTS: Record<'fields' | 'broken' | 'failed', BilingualText> = {
+  fields: { ru: 'Проверьте форму связи', en: 'Check the relation form' },
+  broken: { ru: 'Структура задачи нарушена — правьте файл как markdown', en: 'The task structure is broken — fix the file as markdown' },
+  failed: { ru: 'Не удалось выполнить операцию', en: 'The operation failed' },
+}
+
 /** Текст ошибки связи для показа: двуязычные тексты модели, иначе запасной. */
 export function relationErrorText(cause: unknown, locale: Locale = 'ru'): string {
   if (cause instanceof ValidationError) {
     const field = cause.fields.target_id ?? cause.fields.type ?? Object.values(cause.fields)[0]
-    return field === undefined ? 'Проверьте форму связи' : resolveText(field, locale)
+    return field === undefined ? resolveText(FALLBACK_TEXTS.fields, locale) : resolveText(field, locale)
   }
   if (cause instanceof ConflictError) {
     return resolveText(cause.text, locale)
   }
   if (cause instanceof NotFoundError) {
-    return cause.message
+    return cause.text === undefined ? cause.message : resolveText(cause.text, locale)
   }
   if (cause instanceof BrokenTaskError) {
-    return 'Структура задачи нарушена — правьте файл как markdown'
+    return resolveText(FALLBACK_TEXTS.broken, locale)
   }
-  return 'Не удалось выполнить операцию'
+  return resolveText(FALLBACK_TEXTS.failed, locale)
 }
 
 /** Состояние и действия формы связи. */

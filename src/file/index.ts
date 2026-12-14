@@ -24,6 +24,6 @@ export type { FileProblem, FileProblemPlace, ParsedTaskFile, SectionName } from 
 export type { FileRelationEntry, FileRelations, Wikilink } from './relations'
 export { parseWikilink, readFileRelations, wikilinkFor, writeRelationKey } from './relations'
 export { serializeTaskFile } from './serialize'
-export { FILE_PROBLEM_TEXTS } from './texts'
+export { DUPLICATE_ID_TEXT, FILE_PROBLEM_TEXTS } from './texts'
 export type { FileProblemKey } from './texts'
 export { formatTimestamp, isValidTimestamp } from './timestamps'

@@ -34,7 +34,7 @@ import {
   updateTask as updateTaskDomain,
 } from '@/domain'
 import { isTaskId, parseTaskFile, serializeTaskFile, wikilinkFor, writeRelationKey } from '@/file'
-import { ConflictError, NotFoundError, ValidationError } from '@/model'
+import { ConflictError, NOT_FOUND_TEXTS, NotFoundError, ValidationError } from '@/model'
 import { sanitizeFileName, uniqueFileName } from './naming'
 import { buildFacets, buildListPage, buildStatusCounts, searchCards, splitSearchWords } from './query'
 import { baseName, joinPath, normalizeFolder, parentPath } from './storage'
@@ -162,8 +162,13 @@ export interface TaskGateway {
   dispose: () => void
 }
 
-const NOT_FOUND = 'Задача не найдена'
-const RELATION_NOT_FOUND = 'Связь не найдена'
+const NOT_FOUND = NOT_FOUND_TEXTS.task_not_found
+const RELATION_NOT_FOUND = NOT_FOUND_TEXTS.relation_not_found
+
+/** Ошибка «не найдено»: сообщение — русский текст прежним вызовам, `text` — двуязычный (ADR 0014). */
+function notFound(text: BilingualText): NotFoundError {
+  return new NotFoundError(text.ru, text)
+}
 
 /** Ключ хранящей стороны по типу связи (ADR 0010): ключ `blocked_by` отвечает `blocks`, `related` — `relates`. */
 function relationKeyOf(type: Relation['type']): RelationFileKey {
@@ -258,7 +263,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     }
     const doc = index.task(taskId)
     if (doc === null) {
-      throw new NotFoundError(NOT_FOUND)
+      throw notFound(NOT_FOUND)
     }
     return doc
   }
@@ -322,7 +327,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
 
     const path = index.pathOf(taskId)
     if (path === null) {
-      throw new NotFoundError(NOT_FOUND)
+      throw notFound(NOT_FOUND)
     }
 
     let value: R | undefined
@@ -400,7 +405,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     if (broken !== null) {
       throw new BrokenTaskError(broken)
     }
-    throw new NotFoundError(NOT_FOUND)
+    throw notFound(NOT_FOUND)
   }
 
   const gateway: TaskGateway = {
@@ -556,7 +561,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
       // Цель должна разрешаться в чистый документ задачи (ADR 0010), иначе — «Задача не найдена».
       const target = index.task(body.target_id)
       if (target === null) {
-        throw new NotFoundError(NOT_FOUND)
+        throw notFound(NOT_FOUND)
       }
 
       // Нарушенный файл записи не принимает — ни хранящая сторона, ни вторая задача.
@@ -581,7 +586,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
       const holderPath = index.pathOf(holderId)
       const other = index.task(otherId)
       if (holderPath === null || other === null) {
-        throw new NotFoundError(NOT_FOUND)
+        throw notFound(NOT_FOUND)
       }
 
       // Ключ перечисляет другую сторону: её название и есть имя файла.
@@ -618,7 +623,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     async deleteRelation(relationId) {
       const edge: IndexedRelation | undefined = index.relations().find(relation => relation.id === relationId)
       if (edge === undefined) {
-        throw new NotFoundError(RELATION_NOT_FOUND)
+        throw notFound(RELATION_NOT_FOUND)
       }
 
       // Ребро, записанное руками в оба файла, склеивается в одно — вычищаем запись из каждого держателя.

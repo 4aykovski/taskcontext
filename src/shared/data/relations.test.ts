@@ -96,6 +96,24 @@ describe('createRelation — цель не разрешается в чисты�
 
     await expect(gateway.createRelation(task.id, { target_id: '01ARZ3NDEKTSV4RRFFQ6G0000B', type: 'relates' })).rejects.toThrow('Задача не найдена')
   })
+  it('пропавшая цель — двуязычный текст ошибки на двух языках', async () => {
+    const { gateway } = await makeWorld()
+    const { task } = await threeTasks(gateway)
+
+    const cause = await gateway.createRelation(task.id, { target_id: '01ARZ3NDEKTSV4RRFFQ6G0000B', type: 'relates' }).then(() => null, (error: unknown) => error)
+
+    expect(cause).toBeInstanceOf(NotFoundError)
+    expect((cause as NotFoundError).text).toEqual({ ru: 'Задача не найдена', en: 'The task is not found' })
+  })
+
+  it('неизвестная связь — двуязычный текст ошибки на двух языках', async () => {
+    const { gateway } = await makeWorld()
+
+    const cause = await gateway.deleteRelation('01ARZ3NDEKTSV4RRFFQ6G0000B').then(() => null, (error: unknown) => error)
+
+    expect(cause).toBeInstanceOf(NotFoundError)
+    expect((cause as NotFoundError).text).toEqual({ ru: 'Связь не найдена', en: 'The relation is not found' })
+  })
 
   it('нарушенный файл — «Задача не найдена», создание ничего не пишет', async () => {
     const { storage, gateway } = await makeWorld()

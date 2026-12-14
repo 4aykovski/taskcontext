@@ -4,8 +4,8 @@ import { CONFLICT_TEXTS } from './texts'
 /**
  * Ошибки модели — перенос формы ошибок бывшего API (ADR 0014): валидация
  * несёт карту «поле → текст», конфликт — код и двуязычный текст, пропавшее
- * id — сообщение. HTTP-маппинга больше нет: интерфейс работает с типами
- * напрямую.
+ * id — сообщение, а когда место ошибки знает текст — и двуязычный текст.
+ * HTTP-маппинга больше нет: интерфейс работает с типами напрямую.
  */
 
 /** Нарушены правила полей: одна проверка собирает карту по всем нарушенным полям сразу. */
@@ -36,8 +36,12 @@ export class ConflictError extends Error {
 
 /** id не найден: чужая или неизвестная задача, шаг, заметка, ссылка, вопрос или пункт плана. */
 export class NotFoundError extends Error {
-  constructor(message = 'model: not found') {
+  /** Двуязычный текст «не найдено», когда место ошибки знает его; без него интерфейс показывает запасной. */
+  readonly text?: BilingualText
+
+  constructor(message = 'model: not found', text?: BilingualText) {
     super(message)
     this.name = 'NotFoundError'
+    this.text = text
   }
 }

@@ -4,7 +4,8 @@ import type { FakeTimerClock } from '@/shared/lib/clock.test-helpers'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { ref } from 'vue'
 import { T0, testId } from '@/domain/test-helpers'
-import { ValidationError } from '@/model'
+import { NOT_FOUND_TEXTS, NotFoundError, ValidationError } from '@/model'
+import { BrokenTaskError } from '@/shared/data'
 import { createTaskGateway } from '@/shared/data/gateway'
 import { createMemoryTaskStorage } from '@/shared/data/memory-storage'
 import { fakeTimerClock } from '@/shared/lib/clock.test-helpers'
@@ -109,6 +110,21 @@ describe('createRelationForm — отправка', () => {
     expect(await form.submit()).toBe(false)
   })
 
+  it('пропавшая цель — текст «не найдено» по языку формы', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+
+    const ru = createRelationForm({ task, gateway, locale: 'ru' })
+    ru.targetId.value = '01ARZ3NDEKTSV4RRFFQ6G99999'
+    expect(await ru.submit()).toBe(false)
+    expect(ru.error.value).toBe('Задача не найдена')
+
+    const en = createRelationForm({ task, gateway, locale: 'en' })
+    en.targetId.value = '01ARZ3NDEKTSV4RRFFQ6G99999'
+    expect(await en.submit()).toBe(false)
+    expect(en.error.value).toBe('The task is not found')
+  })
+
   it('сброс возвращает тип и роль к исходным', async () => {
     const gateway = await makeGateway()
     const task = ref(await taskOf(gateway, 'Задача'))
@@ -134,8 +150,30 @@ describe('relationErrorText — тексты ошибок', () => {
     expect(relationErrorText(error, 'en')).toBe('A task cannot be related to itself')
   })
 
-  it('прочее — запасной текст', () => {
+  it('NotFoundError: двуязычный текст «не найдено» на выбранном языке', () => {
+    const task = new NotFoundError(NOT_FOUND_TEXTS.task_not_found.ru, NOT_FOUND_TEXTS.task_not_found)
+    expect(relationErrorText(task, 'ru')).toBe('Задача не найдена')
+    expect(relationErrorText(task, 'en')).toBe('The task is not found')
+
+    const relation = new NotFoundError(NOT_FOUND_TEXTS.relation_not_found.ru, NOT_FOUND_TEXTS.relation_not_found)
+    expect(relationErrorText(relation, 'ru')).toBe('Связь не найдена')
+    expect(relationErrorText(relation, 'en')).toBe('The relation is not found')
+  })
+
+  it('NotFoundError без двуязычного текста — прежнее сообщение', () => {
+    expect(relationErrorText(new NotFoundError('Шаг не найден'))).toBe('Шаг не найден')
+  })
+
+  it('нарушенный файл задачи — запасной текст на выбранном языке', () => {
+    const error = new BrokenTaskError({ path: 'Задачи/Сломана.md', title: 'Сломана', id: null, problems: [] })
+
+    expect(relationErrorText(error, 'ru')).toBe('Структура задачи нарушена — правьте файл как markdown')
+    expect(relationErrorText(error, 'en')).toBe('The task structure is broken — fix the file as markdown')
+  })
+
+  it('прочее — запасной текст на выбранном языке', () => {
     expect(relationErrorText(new Error('boom'))).toBe('Не удалось выполнить операцию')
+    expect(relationErrorText(new Error('boom'), 'en')).toBe('The operation failed')
   })
 })
 

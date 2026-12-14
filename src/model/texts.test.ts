@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { CONFLICT_TEXTS, FIELD_RULE_TEXTS, resolveText } from './texts'
+import { CONFLICT_TEXTS, FIELD_RULE_TEXTS, NOT_FOUND_TEXTS, resolveText } from './texts'
 
 describe('resolveText — выбор языка двуязычного текста', () => {
   it('возвращает русский текст для ru', () => {
@@ -71,5 +71,25 @@ describe('CONFLICT_TEXTS — тексты кодов конфликта', () => 
       expect(text.ru, code).not.toBe('')
       expect(text.en, code).not.toBe('')
     }
+  })
+})
+
+describe('NOT_FOUND_TEXTS — тексты «не найдено»', () => {
+  it('содержит ровно два ключа — задача и связь', () => {
+    expect(Object.keys(NOT_FOUND_TEXTS).sort()).toEqual(['relation_not_found', 'task_not_found'])
+  })
+
+  it('у каждого ключа есть непустые тексты на двух языках', () => {
+    for (const [key, text] of Object.entries(NOT_FOUND_TEXTS)) {
+      expect(text.ru, key).not.toBe('')
+      expect(text.en, key).not.toBe('')
+    }
+  })
+
+  it('задача и связь несут формулировки на двух языках', () => {
+    expect(resolveText(NOT_FOUND_TEXTS.task_not_found, 'ru')).toBe('Задача не найдена')
+    expect(resolveText(NOT_FOUND_TEXTS.task_not_found, 'en')).toBe('The task is not found')
+    expect(resolveText(NOT_FOUND_TEXTS.relation_not_found, 'ru')).toBe('Связь не найдена')
+    expect(resolveText(NOT_FOUND_TEXTS.relation_not_found, 'en')).toBe('The relation is not found')
   })
 })
