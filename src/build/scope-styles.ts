@@ -53,15 +53,20 @@ function isRootHostSelectorList(selectorList: string): boolean {
  * Переписывает селекторы `:root`/`:host` на корневой контейнер в
  * минифицированном CSS. Правило — это `прелюдия{…}`; прелюдией может
  * быть и at-правило (`@media …`, `@keyframes spin`), поэтому
- * переписывается только список из чистых `:root`/`:host`. Строки и
- * комментарии пропускаются при подсчёте скобок; всё внутри `@scope`
- * остаётся нетронутым.
+ * переписывается только список из чистых `:root`/`:host`. Строки
+ * пропускаются при подсчёте скобок; всё внутри `@scope` остаётся
+ * нетронутым. Комментарии копятся отдельно от прелюдии и выводятся перед
+ * ней: баннер сборки (лицензионный комментарий Tailwind) перед первым
+ * правилом иначе превращал `:root,:host` в «не чистый» список, и то
+ * правило оставалось на `:root` — вне корневого контейнера.
  */
 function rewriteRootHostSelectors(css: string): string {
   let out = ''
   // Текст после последней границы (`;`, `{`, `}`) — прелюдия следующего
   // правила или at-правила.
   let prelude = ''
+  // Комментарий после последней границы: выводится перед прелюдией.
+  let comment = ''
   // Число открытых скобок незакрытого `@scope`: его тело не трогается.
   let scopeDepth = 0
   let quote = ''
@@ -72,9 +77,9 @@ function rewriteRootHostSelectors(css: string): string {
     const next = css[i + 1]
 
     if (inComment) {
-      prelude += char
+      comment += char
       if (char === '*' && next === '/') {
-        prelude += next
+        comment += next
         i++
         inComment = false
       }
@@ -95,7 +100,7 @@ function rewriteRootHostSelectors(css: string): string {
       continue
     }
     if (char === '/' && next === '*') {
-      prelude += char + next!
+      comment += char + next!
       i++
       inComment = true
       continue
@@ -107,6 +112,8 @@ function rewriteRootHostSelectors(css: string): string {
     }
 
     if (char === '{') {
+      out += comment
+      comment = ''
       if (scopeDepth > 0) {
         scopeDepth++
         out += prelude
@@ -128,7 +135,8 @@ function rewriteRootHostSelectors(css: string): string {
     if (char === '}' || char === ';') {
       if (char === '}' && scopeDepth > 0)
         scopeDepth--
-      out += prelude + char
+      out += comment + prelude + char
+      comment = ''
       prelude = ''
       continue
     }
@@ -137,5 +145,5 @@ function rewriteRootHostSelectors(css: string): string {
   }
 
   // Хвост без границы (обрезанный ввод) не теряется.
-  return out + prelude
+  return out + comment + prelude
 }

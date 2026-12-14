@@ -20,6 +20,13 @@ describe('scopeStylesCss', () => {
     expect(scopeStylesCss(css)).toBe(css)
   })
 
+  it('баннер сборки перед правилом не мешает переписать :root/:host', () => {
+    // Первое правило сборки — `/*! tailwindcss … */\n:root,:host{…}`;
+    // пока комментарий попадал в прелюдию, оно оставалось на :root.
+    const result = scopeStylesCss('/*! tailwindcss v4 | MIT */\n:root,:host{--a:1}.x{--b:2}')
+    expect(result).toMatch(/^\/\*! tailwindcss v4 \| MIT \*\/\n?\.taskcontext\{--a:1\}\.x\{--b:2\}$/)
+  })
+
   it('оставляет вложенные правила внутри @scope нетронутыми, включая :root', () => {
     const css = '@scope (.taskcontext){:root{--keep:var(--v)}.a{--b:2}}'
     const result = scopeStylesCss(css)
