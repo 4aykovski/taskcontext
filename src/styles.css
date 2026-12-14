@@ -119,6 +119,25 @@
     /* Отступ safe area снизу (нижняя системная панель на мобильных):
        раскладка добавляет его к полям; на десктопе равен нулю. */
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+    /* Переменные Obsidian, из которых её правила повышенной специфичности
+       красят элементы — фон и рельеф кнопок (`button:not(.clickable-icon)`,
+       `button:hover`, 0,1,1), высоту полей (`input[type="text"]`), цвет
+       ссылки в hover (`a:hover`). Сброс по элементу (0,0,1) их не
+       перебивает, а селектор той же специфичности перебил бы утилиты bg-*,
+       shadow-* и h-9 (0,1,0). Поэтому гасятся сами переменные внутри
+       плагина: фон, тень и hover задают утилиты. */
+    --interactive-normal: transparent;
+    --interactive-hover: transparent;
+    --input-shadow: none;
+    --input-shadow-hover: none;
+    /* Высота поля: `input[type="text"] { height: var(--input-height) }` у
+       Obsidian (0,1,1) перебивает утилиту h-9 (0,1,0), поэтому переменная
+       несёт высоту поля дизайна (36px = h-9). Полю другой высоты нужна
+       min-h-*: min-height сильнее height независимо от специфичности. */
+    --input-height: 36px;
+    --link-color-hover: currentcolor;
+    --link-decoration-hover: none;
   }
 }
 
@@ -131,16 +150,180 @@
     * {
       @apply border-border outline-ring/50;
     }
+  }
 
-    /* Фокус-кольцо дизайна (§1.4, §5.2): 2px с отступом 2px, цвет — белый
-       акцент (--ring). Только с клавиатуры (:focus-visible, §3.1): после
-       мыши или касания подсветки фокуса нет нигде. Без правила WebKit
-       рисует своё системное кольцо, например на <h1 tabindex="-1"> после
-       смены экрана. */
-    :focus-visible {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
-    }
+  /* Preflight внутри области. В веб-версии базовые стили элементов сбрасывал
+     preflight Tailwind; здесь он выключен, а у Obsidian свои неслоёные
+     глобальные правила для button, input, textarea, списков и заголовков:
+     кнопка получает высоту, отступы и радиус Obsidian, пункт списка —
+     `margin-left: 3em`. Селекторы — только элементы: специфичность равна
+     правилам Obsidian (их побеждает порядок — эта таблица загружается
+     позже) и ниже, чем у любой утилиты. */
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+    border: 0 solid;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  p,
+  ul,
+  ol,
+  li,
+  figure,
+  blockquote,
+  pre,
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  hr {
+    height: 0;
+    margin: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+
+  ul,
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+
+  img,
+  svg,
+  video,
+  canvas {
+    display: block;
+    vertical-align: middle;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(
+      --default-mono-font-family,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      'Liberation Mono',
+      'Courier New',
+      monospace
+    );
+    font-size: 1em;
+  }
+
+  table {
+    text-indent: 0;
+    border-collapse: collapse;
+    border-color: inherit;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    padding: 0;
+    width: auto;
+    max-width: none;
+    height: auto;
+    box-shadow: none;
+  }
+
+  button,
+  select {
+    text-transform: none;
+  }
+
+  button {
+    display: inline-block;
+    white-space: normal;
+    transition: none;
+  }
+
+  input,
+  select,
+  textarea {
+    appearance: none;
+  }
+
+  kbd {
+    padding: 0;
+    color: inherit;
+    background-color: transparent;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    opacity: 1;
+    color: color-mix(in oklab, currentColor 50%, transparent);
+  }
+
+  [hidden]:where(:not([hidden='until-found'])) {
+    display: none !important;
+  }
+
+  /* Фокус-кольцо дизайна (§1.4, §5.2): 2px с отступом 2px, цвет — белый
+     акцент (--ring). Только с клавиатуры (:focus-visible, §3.1): после
+     мыши или касания подсветки фокуса нет нигде. Без правила WebKit
+     рисует своё системное кольцо, например на <h1 tabindex="-1"> после
+     смены экрана. Вне слоя: у Obsidian свои неслоёные правила
+     `button:focus-visible` (outline + тень 3px), слоёное правило они
+     перекрыли бы. Второй селектор добирает специфичности до правил
+     Obsidian — их побеждает порядок загрузки. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    box-shadow: none;
   }
 
   @tailwind utilities;
