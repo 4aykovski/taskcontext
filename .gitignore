@@ -3,10 +3,12 @@ dist/
 build/
 coverage/
 
-# сборка плагина
-main.js
-main.js.map
-styles.css
+# сборка плагина (в корне: артефакты ручной установки; сборка vite кладёт
+# их в уже игнорируемый dist/ — без слэша паттерны поймали бы и
+# src/styles.css)
+/main.js
+/main.js.map
+/styles.css
 *.plugin.zip
 
 .env

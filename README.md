@@ -14,15 +14,15 @@ A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markd
 
 ## What a task holds
 
-| Part | What it is |
-|---|---|
-| Focus | The goal: what you want to achieve and how you will know it is done |
-| Steps | The chain of completed steps and the current one |
-| Plan | A separate editable list of what lies ahead |
-| Notes | A dated feed of observations, ideas and pitfalls |
-| Links | External links |
-| Questions | Open questions, marked resolved once answered |
-| Relations | Links to other tasks: epic, blocked by, related |
+| Part      | What it is                                                          |
+| --------- | ------------------------------------------------------------------- |
+| Focus     | The goal: what you want to achieve and how you will know it is done |
+| Steps     | The chain of completed steps and the current one                    |
+| Plan      | A separate editable list of what lies ahead                         |
+| Notes     | A dated feed of observations, ideas and pitfalls                    |
+| Links     | External links                                                      |
+| Questions | Open questions, marked resolved once answered                       |
+| Relations | Links to other tasks: epic, blocked by, related                     |
 
 Tasks are collected in a summary grid with filters by category and tags, found through a command line and connected on the graph.
 
