@@ -11,7 +11,7 @@ import { WIDE_LAYOUT_KEY } from './wide-layout'
  * команды и перехват открытия, ADR 0011), регион тостов приложения.
  * Экран вида — страница задачи (#13) или сводка (#14). Порталы reka-ui
  * уходят в контейнер вида (`./portal`), порог широкой раскладки приходит
- * снаружи — его меряет вид по своему контейнеру (`./wide-layout`).
+ * снаружи — его меряет вид по корню страницы (`./wide-layout`).
  */
 
 /** Опции монтирования: экран вида и реактивная ширина раскладки. */
@@ -27,6 +27,13 @@ export interface ViewScreenOptions {
 /** Смонтированный каркас вида: приложение и снятие. */
 export interface ViewMount {
   app: VueApp
+  /**
+   * Корень страницы: граница контейнерных запросов (§2.4) — собственный
+   * элемент внутри main, без его полей. Контейнерные запросы экрана
+   * меряют его ширину, и по ней же вид ведёт широкую раскладку
+   * (`./wide-layout`), чтобы вкладки и сетка переключались вместе.
+   */
+  pageRoot: HTMLElement
   destroy: () => void
 }
 
@@ -47,6 +54,8 @@ export function mountViewScreen(container: HTMLElement, options: ViewScreenOptio
   const vueRoot = document.createElement('div')
   container.appendChild(vueRoot)
 
+  let pageRoot: HTMLElement | null = null
+
   const RootView = defineComponent({
     name: 'TaskContextViewRoot',
     setup() {
@@ -57,7 +66,13 @@ export function mountViewScreen(container: HTMLElement, options: ViewScreenOptio
         h(
           'main',
           { class: 'mx-auto w-full max-w-[1200px] px-4 pt-4 pb-4 md:px-6 md:pt-6 md:pb-6' },
-          h(options.screen),
+          // Граница контейнерных запросов (§2.4): «страница» без полей
+          // main. По ней же вид меряет широкую раскладку — вкладки и
+          // сетка переключаются по одной ширине.
+          h('div', {
+            class: '@container',
+            ref: (el) => { pageRoot = el as HTMLElement },
+          }, h(options.screen)),
         ),
         // Тосты — уровень приложения (дизайн §3.3): регион один на вид.
         h(Toast),
@@ -69,8 +84,12 @@ export function mountViewScreen(container: HTMLElement, options: ViewScreenOptio
   options.extend?.(app)
   app.mount(vueRoot)
 
+  if (pageRoot === null)
+    throw new Error('taskcontext: корень страницы не смонтировался')
+
   return {
     app,
+    pageRoot,
     destroy: () => {
       app.unmount()
       portal.element.remove()

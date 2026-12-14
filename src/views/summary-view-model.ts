@@ -44,6 +44,9 @@ export class SummaryViewModel {
   /** Действие возврата на сводку; null — страница ещё не смонтирована. */
   private returnRestorer: (() => void) | null = null
 
+  /** Лист уже активен хоть раз: первая активация — само открытие вкладки. */
+  private activated = false
+
   /** Снятие подписки на перестроение индекса; null — подписки нет. */
   private unsubscribeAll: (() => void) | null = null
 
@@ -87,10 +90,25 @@ export class SummaryViewModel {
   /**
    * Вкладка сводки снова активна: страница перезагружает список и возвращает
    * скролл и фокус ухода (§2.1). До монтирования страницы действия нет —
-   * первая активация вкладки проходит мимо.
+   * активация вкладки проходит мимо.
    */
   restoreReturn(): void {
     this.returnRestorer?.()
+  }
+
+  /**
+   * Лист сводки стал активен. Первая активация — само открытие вкладки:
+   * Obsidian после `open()` → `onOpen()` запускает `setState` и
+   * `setActiveLeaf`, и событие `active-leaf-change` доходит сюда уже с
+   * зарегистрированным обработчиком. Страница только что загрузила список,
+   * и реставрация дала бы вторую перезагрузку — поэтому она пропускается.
+   * Каждая следующая — возврат на сводку (§2.1).
+   */
+  onActivated(): void {
+    if (this.activated)
+      this.restoreReturn()
+
+    this.activated = true
   }
 
   /** Контекст страницы сводки: один объект на всю жизнь вида. */
@@ -126,6 +144,7 @@ export class SummaryViewModel {
     this.reloader = null
     this.returnRestorer = null
     this.newTaskOpener = null
+    this.activated = false
   }
 
   /**

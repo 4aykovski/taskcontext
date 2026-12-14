@@ -26,32 +26,90 @@ export interface NavigationCommandDeps {
   openNewTask: () => void
 }
 
-/** Команда плагина: id, подпись и регистрация — один источник для палитры, профиля и тестов. */
+/** Команда плагина: id, подпись и правило «когда молчать» — один источник для палитры, профиля и тестов. */
 export interface TaskContextCommandSpec {
   /** id без префикса плагина: в палитре Obsidian — `taskcontext:<id>`. */
   readonly id: string
   /** Подпись в палитре Obsidian и в блоке «Горячие клавиши» профиля. */
   readonly name: string
-  /** Регистрирует команду на плагине: правило «когда молчать» внутри. */
-  readonly register: (plugin: Plugin, deps: NavigationCommandDeps) => void
+  /**
+   * Правило «когда молчать» и действие (§3.5): null — команда молчит
+   * (не тот вид, поле ввода, нет задачи); действие исполняет
+   * `checkCallback` — сама команда переходов листов не делает.
+   */
+  readonly resolve: (app: App, deps: NavigationCommandDeps) => (() => void) | null
+}
+
+/** Общее правило «когда молчать» (§3.5): вид TaskContext активен, фокус не в поле ввода. */
+function readyForViewCommand(app: App, deps: NavigationCommandDeps): boolean {
+  return isTaskcontextViewActive(app) && !isEditableTarget(deps.activeElement())
 }
 
 /**
  * Таблица команд TaskContext (ADR 0008, §3.5): порядок — порядок палитры.
- * Регистрация команд, профиль «Горячие клавиши» и тесты читают id и
- * подписи отсюда и только отсюда.
+ * Регистрация команд, профиль «Горячие клавиши» и тесты читают отсюда всё:
+ * id и подписи — те же значения, что уходят в `addCommand`, правилу
+ * «когда молчать» и действию деваться некуда, расхождения с палитрой
+ * невозможны.
  */
 export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
-  { id: 'open-summary', name: 'Открыть сводку', register: registerOpenSummary },
-  { id: 'open-graph', name: 'Открыть граф связей', register: registerOpenGraph },
-  { id: 'open-task', name: 'Открыть как задачу', register: registerOpenTask },
-  { id: 'new-task', name: 'Создать задачу', register: registerNewTask },
+  {
+    id: 'open-summary',
+    name: 'Открыть сводку',
+    resolve: (app, deps) =>
+      readyForViewCommand(app, deps)
+        ? () => deps.navigator.openSummary()
+        : null,
+  },
+  {
+    id: 'open-graph',
+    name: 'Открыть граф связей',
+    resolve: (app, deps) =>
+      readyForViewCommand(app, deps)
+        ? () => deps.navigator.openGlobalGraph()
+        : null,
+  },
+  {
+    id: 'open-task',
+    name: 'Открыть как задачу',
+    resolve: (app, deps) => {
+      const file = resolveTaskFile(app)
+      if (file === null || isEditableTarget(deps.activeElement()))
+        return null
+
+      return () => {
+        const leaf = leafOfTaskFile(app, file)
+        deps.navigator.openTaskFile(file.path, leaf === undefined ? undefined : { leaf })
+      }
+    },
+  },
+  {
+    id: 'new-task',
+    name: 'Создать задачу',
+    resolve: (app, deps) =>
+      readyForViewCommand(app, deps)
+        ? () => deps.openNewTask()
+        : null,
+  },
 ]
 
-/** Регистрирует команды навигации на плагине по таблице. */
+/** Регистрирует команды навигации на плагине: id и подпись — из таблицы. */
 export function registerNavigationCommands(plugin: Plugin, deps: NavigationCommandDeps): void {
-  for (const command of TASK_CONTEXT_COMMANDS)
-    command.register(plugin, deps)
+  for (const command of TASK_CONTEXT_COMMANDS) {
+    plugin.addCommand({
+      id: command.id,
+      name: command.name,
+      checkCallback: (checking: boolean) => {
+        const run = command.resolve(plugin.app, deps)
+        if (run === null)
+          return false
+
+        if (!checking)
+          run()
+        return true
+      },
+    })
+  }
 }
 
 /** Файл листа вида задачи: файловый вид несёт файл (ADR 0011). */
@@ -110,71 +168,4 @@ export function leafOfTaskViewFile(app: App, path: string): WorkspaceLeaf | null
       found = leaf
   })
   return found
-}
-
-/** «Открыть сводку»: одна вкладка на окно — правила вкладок у навигатора. */
-function registerOpenSummary(plugin: Plugin, deps: NavigationCommandDeps): void {
-  plugin.addCommand({
-    id: 'open-summary',
-    name: 'Открыть сводку',
-    checkCallback: (checking: boolean) => {
-      if (!isTaskcontextViewActive(plugin.app) || isEditableTarget(deps.activeElement()))
-        return false
-
-      if (!checking)
-        deps.navigator.openSummary()
-      return true
-    },
-  })
-}
-
-/** «Открыть граф связей»: штатный граф Obsidian — карта всех связей (ADR 0013). */
-function registerOpenGraph(plugin: Plugin, deps: NavigationCommandDeps): void {
-  plugin.addCommand({
-    id: 'open-graph',
-    name: 'Открыть граф связей',
-    checkCallback: (checking: boolean) => {
-      if (!isTaskcontextViewActive(plugin.app) || isEditableTarget(deps.activeElement()))
-        return false
-
-      if (!checking)
-        deps.navigator.openGlobalGraph()
-      return true
-    },
-  })
-}
-
-/** «Открыть как задачу»: работает и от markdown, не только от видов TaskContext. */
-function registerOpenTask(plugin: Plugin, deps: NavigationCommandDeps): void {
-  plugin.addCommand({
-    id: 'open-task',
-    name: 'Открыть как задачу',
-    checkCallback: (checking: boolean) => {
-      const file = resolveTaskFile(plugin.app)
-      if (file === null || isEditableTarget(deps.activeElement()))
-        return false
-
-      if (!checking) {
-        const leaf = leafOfTaskFile(plugin.app, file)
-        deps.navigator.openTaskFile(file.path, leaf === undefined ? undefined : { leaf })
-      }
-      return true
-    },
-  })
-}
-
-/** «Создать задачу»: окно открывает плагин — он знает открытые сводки (§2.5). */
-function registerNewTask(plugin: Plugin, deps: NavigationCommandDeps): void {
-  plugin.addCommand({
-    id: 'new-task',
-    name: 'Создать задачу',
-    checkCallback: (checking: boolean) => {
-      if (!isTaskcontextViewActive(plugin.app) || isEditableTarget(deps.activeElement()))
-        return false
-
-      if (!checking)
-        deps.openNewTask()
-      return true
-    },
-  })
 }

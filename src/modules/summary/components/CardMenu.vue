@@ -3,7 +3,7 @@ import type { TransitionKind } from '../composables/card-transitions'
 import { PhDotsThree } from '@phosphor-icons/vue'
 import { DropdownMenuRoot as DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from 'reka-ui'
 import { ref } from 'vue'
-import { usePortalTarget } from './portal-target'
+import { usePortalTarget } from '@/views/portal'
 
 /**
  * Меню «⋯» в шапке карточки (тикет #14): переходы статуса по состоянию —

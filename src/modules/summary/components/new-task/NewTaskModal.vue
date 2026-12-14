@@ -10,9 +10,9 @@ import { useFormSuggestions } from '@/modules/tasks/composables/form-suggestions
 import { errorText, fieldErrorTexts } from '@/modules/tasks/composables/task-errors'
 import Button from '@/shared/ui/button/Button.vue'
 import { showToast } from '@/shared/ui/toast'
+import { usePortalTarget } from '@/views/portal'
 import { useNewTaskForm } from '../../composables/use-new-task-form'
 import { useSummaryHost } from '../../host'
-import { usePortalTarget } from '../portal-target'
 
 /**
  * Окно «Новая задача» (дизайн §2.5, тикет #14): reka-ui Dialog с порталом

@@ -6,9 +6,9 @@ import { Platform } from 'obsidian'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { ref } from 'vue'
 import { Kbd } from '@/shared/ui/kbd'
+import { usePortalTarget } from '@/views/portal'
 import { profileHotkeyRows } from '../obsidian-hotkeys'
 import { STATUS_TABS } from '../statuses'
-import { usePortalTarget } from './portal-target'
 
 /**
  * Профиль в панели инструментов сводки (§2.3 без имени пользователя — в

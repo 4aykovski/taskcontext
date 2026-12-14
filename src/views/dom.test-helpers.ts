@@ -57,12 +57,17 @@ class ShimNode {
   }
 
   appendChild(child: ShimNode): ShimNode {
+    // Настоящий appendChild переносит узел: у узла один родитель, и старый
+    // родитель его больше не видит — иначе подставка дублирует узла в двух
+    // списках детей и монтирование выглядит живее, чем оно есть.
+    child.parentNode?.removeChild(child)
     child.parentNode = this
     this.childNodes.push(child)
     return child
   }
 
   insertBefore(child: ShimNode, anchor: ShimNode | null): ShimNode {
+    child.parentNode?.removeChild(child)
     child.parentNode = this
     const index = anchor === null ? -1 : this.childNodes.indexOf(anchor)
     if (index === -1)
@@ -130,6 +135,9 @@ class ShimNode {
 class ShimDocument extends ShimNode {
   all = new Set<ShimNode>()
 
+  /** Сколько раз каркас просил createElementNS: честная проверка «корень — не SVG». */
+  nsCreateCount = 0
+
   constructor() {
     super(1, 'BODY')
   }
@@ -151,6 +159,7 @@ class ShimDocument extends ShimNode {
 
   createElementNS(_namespace: string | null, tag: string): ShimNode {
     // Пространства имён подставка не разделяет: SVG ведёт себя как элемент.
+    this.nsCreateCount += 1
     return this.createElement(tag)
   }
 
@@ -190,12 +199,11 @@ class ShimDocument extends ShimNode {
 const documentShim = new ShimDocument()
 
 // Все тестовые файлы bun выполняет в одном процессе. Подстановка ставится
-// preload'ом (bunfig.toml) и держится за глобал: соседи по процессу
-// подменяют document своим каркасом (src/main.test.ts — `activeElement`
-// и `createElement`), и их присваивание не должно затирать подставку до
-// Vue — иначе Vue запечатлит каркас без тела документа. Поверхность
-// каркаса main.test.ts (activeElement, createElement) подстановка даёт
-// сама, поэтому его тестам подмена не нужна.
+// preload'ом (bunfig.toml) и держится за глобал: присваивание document
+// соседом по процессу не должно затирать подставку до Vue — иначе Vue
+// запечатлит каркас без тела документа. Присваивания подставка молча
+// отбрасывает, и её поверхность покрывает всех соседей (активность фокуса
+// и создание элементов — src/main.test.ts): своей подмены им держать не нужно.
 Object.defineProperty(globalThis, 'document', {
   configurable: true,
   get: () => documentShim as unknown as Document,
@@ -204,8 +212,14 @@ Object.defineProperty(globalThis, 'document', {
 globalThis.window = globalThis as unknown as Window & typeof globalThis
 globalThis.navigator = { userAgent: 'bun-dom-shim' } as Navigator
 globalThis.Element = ShimNode as unknown as typeof Element
-globalThis.SVGElement = ShimNode as unknown as typeof SVGElement
 globalThis.HTMLElement = ShimNode as unknown as typeof HTMLElement
+
+// Vue по `container instanceof SVGElement` (resolveRootNamespace в
+// runtime-dom) решает, создавать ли весь каркас через createElementNS —
+// как SVG. Каркас вида в Obsidian — обычные HTML-элементы, поэтому класс
+// подставки не производная ShimNode: `instanceof` честно отрицает.
+class ShimSVGElement {}
+globalThis.SVGElement = ShimSVGElement as unknown as typeof SVGElement
 
 /** Дочерние узлы элемента подставки: разбор результата монтирования. */
 export function shimChildren(element: Element): Element[] {

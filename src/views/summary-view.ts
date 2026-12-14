@@ -107,12 +107,14 @@ export class SummaryView extends ItemView {
       this.model.host().openNewTask()
 
     // Возврат на сводку (§2.1): вкладка снова активна — страница
-    // перезагружает список и возвращает скролл и фокус ухода. Реставратор
-    // появляется со страницей: первая активация вкладки прошла до
-    // монтирования и событием сюда не попадает.
+    // перезагружает список и возвращает скролл и фокус ухода. Первая
+    // активация — само открытие: Obsidian после `onOpen()` запускает
+    // `setState` и `setActiveLeaf`, и событие доходит сюда уже с
+    // зарегистрированным обработчиком; страницу дважды перезагружать
+    // нельзя — пропуск делает модель (`onActivated`).
     this.registerEvent(this.app.workspace.on('active-leaf-change', (active) => {
       if (active === this.leaf)
-        this.model.restoreReturn()
+        this.model.onActivated()
     }))
   }
 

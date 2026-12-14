@@ -164,3 +164,64 @@ describe('SummaryViewModel — состояние вида сводки', () => 
     model.dispose()
   })
 })
+
+describe('SummaryViewModel — активация листа', () => {
+  /** Модель с подставками и счётчиком реставраций возврата. */
+  function makeModel() {
+    const { gateway } = stubGateway()
+    const { navigator } = makeNavigator()
+    const model = new SummaryViewModel({
+      gateway,
+      navigator,
+      newTabLeaf: () => FAKE_LEAF,
+      viewport: () => null,
+      app: {} as never,
+      locale: () => 'ru',
+    })
+    let restorations = 0
+    model.host().setReturnRestorer(() => {
+      restorations += 1
+    })
+    return { model, restorations: () => restorations }
+  }
+
+  it('первая активация — само открытие вкладки: реставрация молчит', () => {
+    const { model, restorations } = makeModel()
+
+    model.onActivated()
+    expect(restorations()).toBe(0)
+
+    model.dispose()
+  })
+
+  it('дальнейшие активации — возвраты: реставрация работает', () => {
+    const { model, restorations } = makeModel()
+
+    model.onActivated()
+    model.onActivated()
+    model.onActivated()
+    expect(restorations()).toBe(2)
+
+    model.dispose()
+  })
+
+  it('dispose сбрасывает память активации: лист, открытый снова, начинает с первого раза', () => {
+    const { model } = makeModel()
+    model.onActivated()
+    model.dispose()
+
+    // Страница смонтировалась заново — у неё своё действие возврата.
+    let freshRestorations = 0
+    model.host().setReturnRestorer(() => {
+      freshRestorations += 1
+    })
+
+    model.onActivated()
+    expect(freshRestorations).toBe(0)
+
+    model.onActivated()
+    expect(freshRestorations).toBe(1)
+
+    model.dispose()
+  })
+})

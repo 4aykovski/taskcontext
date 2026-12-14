@@ -6,6 +6,7 @@ import { PhWarningCircle } from '@phosphor-icons/vue'
 import { computed, inject, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { BackLink, FocusBlock, StepsSection, TaskContextPanel, TaskDetailsForm, TaskTabs } from '@/modules/tasks/components'
 import { CONTEXT_TABS, contextPanelId, QUESTIONS_TAB_ID, RELATIONS_TAB_ID, taskTabId } from '@/modules/tasks/components/context/context-tabs'
+import { createFirstDocumentFocus } from '@/modules/tasks/composables/first-document-focus'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useTaskPageHost } from '@/modules/tasks/composables/page-host'
 import { openQuestionCount } from '@/modules/tasks/composables/question-changes'
@@ -29,7 +30,7 @@ import { WIDE_LAYOUT_KEY } from '@/views/wide-layout'
  */
 const host = useTaskPageHost()
 
-/** Широкая раскладка (≥1024px): вид меряет свой контейнер и provides её. */
+/** Широкая раскладка (≥1024px): вид меряет границу контейнерных запросов и provides её. */
 const wide = inject(WIDE_LAYOUT_KEY, ref(false))
 
 /** Документ задачи из подписки вида: содержимое страницы и счётчик вкладок читают его. */
@@ -141,11 +142,16 @@ host.setNextStepRunner(createNextStepRunner({
 /**
  * Открытие задачи после создания (навигатор, `focusFirstStep`): вид
  * исполняет разовый запрос при первом приходе документа — фокус сразу в
- * строку первого шага, мимо заголовка (дизайн §2.5).
+ * строку первого шага, мимо заголовка (дизайн §2.5). Тот же первый приход
+ * без запроса ставит фокус на заголовок; порядок двух фокусов держит
+ * бегунок внутри (`first-document-focus`).
  */
-host.setFirstStepFocusRunner(() => {
-  void nextTick(() => stepsSection.value?.focusFirstStepInput())
-})
+host.setFirstStepFocusRunner(createFirstDocumentFocus({
+  task,
+  editing: () => editing.value,
+  focusTitle: () => focusBlock.value?.focusTitle(),
+  focusFirstStepInput: () => stepsSection.value?.focusFirstStepInput(),
+}))
 
 onScopeDispose(() => {
   host.setNextStepRunner(null)
@@ -188,20 +194,6 @@ watch(() => host.taskId.value, () => {
   editing.value = false
 })
 
-/**
- * Документ появился у задачи, которой его не было: загрузка, починка
- * нарушенного файла руками, возврат удалённого. Фокус на заголовке —
- * как при первой загрузке (дизайн §5.2); при открытой правке деталей
- * фокус не трогаем.
- */
-watch(task, async (updated, previous) => {
-  if (updated === null || previous !== null || editing.value)
-    return
-
-  await nextTick()
-  focusBlock.value?.focusTitle()
-})
-
 /** После сохранения — чтение с сохранённым документом, фокус на триггере. */
 async function onSaved(updated: Task) {
   task.value = updated
@@ -227,7 +219,7 @@ function onNotFound() {
 
 <template>
   <div
-    class="@container grid gap-4 lg:gap-6"
+    class="grid gap-4 lg:gap-6"
   >
     <BackLink
       @open="host.navigator.openSummary()"
@@ -386,8 +378,9 @@ function onNotFound() {
 
       <!-- Раскладка (дизайн §2.4): от ширины ВИДА 1024px — основная колонка
            и липкая панель 340px; ниже — один столбец, вкладки под фокусом.
-           Контейнерный запрос держит тот же порог, что и `wide` — его
-           меряет вид (`WIDE_LAYOUT_MIN_WIDTH`). Шаги и панель — один
+           Контейнерный запрос держит тот же порог, что и `wide`, и меряет
+           его вид по одной границе — корню страницы из `mount.ts`
+           (`WIDE_LAYOUT_MIN_WIDTH`). Шаги и панель — один
            экземпляр на обе раскладки: смена ширины не перемонтирует ленту
            и черновики. -->
       <div

@@ -1,5 +1,4 @@
 import type { InjectionKey, Ref } from 'vue'
-import { readonly, ref } from 'vue'
 
 /**
  * Широкая раскладка вида (дизайн §2.4): от 1024px — два столбца, ниже —
@@ -24,27 +23,28 @@ export interface WidthObserverLike {
 
 export type WidthObserverCtor = new (callback: (entries: Array<{ contentRect: { width: number } }>) => void) => WidthObserverLike
 
-export interface WideLayoutHandle {
-  /** Идёт ли сейчас широкая раскладка. */
-  wide: Readonly<Ref<boolean>>
-  /** Снимает подписку на смену ширины. */
-  dispose: () => void
-}
-
 /**
- * Реактивная ширина по измерениям контейнера вида: стартовое значение —
- * текущая ширина, дальше — каждое событие наблюдателя. Наблюдатель
- * инжектится (в bun DOM нет); без него раскладка статична по текущей
- * ширине.
+ * Следит за шириной границы контейнерных запросов и пишет раскладку в
+ * переданный ref. Граница — корень страницы из `mount.ts` (элемент с
+ * `@container` внутри main без его полей): контейнерные запросы сетки
+ * меряют ровно его, и вкладки переключаются по одной ширине с сеткой —
+ * мерять `contentEl` нельзя, он шире на поля main и в 1024–1071px
+ * раскладки расходились. Стартовое значение — текущая ширина границы,
+ * дальше — каждое событие наблюдателя. Наблюдатель инжектится (в bun DOM
+ * нет); без него раскладка статична по стартовой ширине. Возвращает
+ * снятие подписки — вид зовёт его в `onClose`.
  */
-export function createContainerWideLayout(
-  container: HTMLElement,
+export function observeWideLayout(
+  target: HTMLElement,
+  wide: Ref<boolean>,
   Observer?: WidthObserverCtor,
-): WideLayoutHandle {
-  const wide = ref(isWideWidth(container.clientWidth))
+): () => void {
+  // Стартовое значение — текущая ширина границы: раскладка верна сразу
+  // после монтирования, до первого события наблюдателя.
+  wide.value = isWideWidth(target.clientWidth)
 
   if (Observer === undefined)
-    return { wide: readonly(wide) as Readonly<Ref<boolean>>, dispose: () => {} }
+    return () => {}
 
   let observer: WidthObserverLike | null = null
 
@@ -54,17 +54,14 @@ export function createContainerWideLayout(
       if (width !== undefined)
         wide.value = isWideWidth(width)
     })
-    observer.observe(container)
+    observer.observe(target)
   }
   catch {
     // Наблюдатель не завёлся: раскладка остаётся по стартовой ширине.
     observer = null
   }
 
-  return {
-    wide: readonly(wide) as Readonly<Ref<boolean>>,
-    dispose: () => observer?.disconnect(),
-  }
+  return () => observer?.disconnect()
 }
 
 /** Ключ широкой раскладки: его provides монтирование вида. */

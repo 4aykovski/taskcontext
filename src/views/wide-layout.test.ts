@@ -1,6 +1,7 @@
 import type { WidthObserverCtor } from './wide-layout'
 import { describe, expect, it } from 'bun:test'
-import { createContainerWideLayout, isWideWidth, WIDE_LAYOUT_MIN_WIDTH } from './wide-layout'
+import { ref } from 'vue'
+import { isWideWidth, observeWideLayout, WIDE_LAYOUT_MIN_WIDTH } from './wide-layout'
 
 /** Подставка ResizeObserver: событие тест вызывает руками. */
 class FakeResizeObserver {
@@ -25,7 +26,7 @@ class FakeResizeObserver {
     this.disconnected = true
   }
 
-  /** Контейнер изменил ширину: наблюдатель доставляет измерение, отключённый — молчит. */
+  /** Граница изменила ширину: наблюдатель доставляет измерение, отключённый — молчит. */
   resize(width: number): void {
     if (!this.disconnected)
       this.callback([{ contentRect: { width } }])
@@ -41,49 +42,54 @@ function element(width: number): HTMLElement {
   return { clientWidth: width } as HTMLElement
 }
 
-describe('порог широкой раскладки по ширине вида', () => {
+describe('порог широкой раскладки по ширине границы контейнерных запросов', () => {
   it('1024px и шире — широкая, ниже — узкая', () => {
     expect(isWideWidth(WIDE_LAYOUT_MIN_WIDTH)).toBe(true)
     expect(isWideWidth(WIDE_LAYOUT_MIN_WIDTH - 1)).toBe(false)
     expect(isWideWidth(800)).toBe(false)
   })
 
-  it('стартовое значение — текущая ширина контейнера', () => {
-    const wide = createContainerWideLayout(element(1280), FakeResizeObserver as unknown as WidthObserverCtor)
-    expect(wide.wide.value).toBe(true)
+  it('стартовое значение — текущая ширина границы', () => {
+    const wide = ref(false)
+    observeWideLayout(element(1280), wide, FakeResizeObserver as unknown as WidthObserverCtor)
+    expect(wide.value).toBe(true)
 
-    const narrow = createContainerWideLayout(element(900), FakeResizeObserver as unknown as WidthObserverCtor)
-    expect(narrow.wide.value).toBe(false)
+    const narrow = ref(true)
+    observeWideLayout(element(900), narrow, FakeResizeObserver as unknown as WidthObserverCtor)
+    expect(narrow.value).toBe(false)
   })
 
-  it('измерение приходит событием наблюдателя, наблюдается сам контейнер', () => {
-    const container = element(900)
-    const handle = createContainerWideLayout(container, FakeResizeObserver as unknown as WidthObserverCtor)
+  it('измерение приходит событием наблюдателя, наблюдается сама граница', () => {
+    const target = element(900)
+    const wide = ref(false)
+    observeWideLayout(target, wide, FakeResizeObserver as unknown as WidthObserverCtor)
 
-    expect(handle.wide.value).toBe(false)
-    expect(FakeResizeObserver.last?.observedTarget()).toBe(container)
+    expect(wide.value).toBe(false)
+    expect(FakeResizeObserver.last?.observedTarget()).toBe(target)
 
     FakeResizeObserver.last?.resize(1024)
-    expect(handle.wide.value).toBe(true)
+    expect(wide.value).toBe(true)
 
     FakeResizeObserver.last?.resize(640)
-    expect(handle.wide.value).toBe(false)
+    expect(wide.value).toBe(false)
   })
 
-  it('dispose отключает наблюдатель: ширина больше не меняет раскладку', () => {
-    const handle = createContainerWideLayout(element(900), FakeResizeObserver as unknown as WidthObserverCtor)
+  it('снятие подписки отключает наблюдатель: ширина больше не меняет раскладку', () => {
+    const wide = ref(false)
+    const dispose = observeWideLayout(element(900), wide, FakeResizeObserver as unknown as WidthObserverCtor)
 
-    handle.dispose()
+    dispose()
     expect(FakeResizeObserver.last?.disconnected).toBe(true)
 
     FakeResizeObserver.last?.resize(1440)
-    expect(handle.wide.value).toBe(false)
+    expect(wide.value).toBe(false)
   })
 
   it('без наблюдателя раскладка статична по стартовой ширине', () => {
-    const handle = createContainerWideLayout(element(1400))
+    const wide = ref(false)
+    const dispose = observeWideLayout(element(1400), wide)
 
-    expect(handle.wide.value).toBe(true)
-    expect(() => handle.dispose()).not.toThrow()
+    expect(wide.value).toBe(true)
+    expect(() => dispose()).not.toThrow()
   })
 })

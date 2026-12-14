@@ -2,13 +2,14 @@ import type { ViewStateResult, WorkspaceLeaf } from 'obsidian'
 import type { ViewMount } from './mount'
 import type TaskContextPlugin from '@/main'
 import { TextFileView, TFile } from 'obsidian'
+import { ref } from 'vue'
 import { TASK_PAGE_HOST_KEY } from '@/modules/tasks/composables/page-host'
 import { RELATIONS_DEPS } from '@/modules/tasks/composables/relations-deps'
 import TaskPage from '@/modules/tasks/pages/TaskPage.vue'
 import { mountViewScreen } from './mount'
 import { TaskViewModel } from './task-view-model'
 import { VIEW_TYPE_TASK } from './view-types'
-import { createContainerWideLayout } from './wide-layout'
+import { observeWideLayout } from './wide-layout'
 
 /**
  * Вид задачи (ADR 0011): файловый вид `TextFileView`, одна вкладка на
@@ -113,18 +114,18 @@ export class TaskView extends TextFileView {
     })
 
     // Интерфейс: корень с ROOT_CLASS монтирует `mountViewScreen`; порог
-    // раскладки меряется по контейнеру вида (contentEl), не окна.
+    // раскладки меряется по корню страницы — границе контейнерных
+    // запросов внутри main без его полей (§2.4), не окна и не contentEl:
+    // contentEl шире на поля main, и вкладки расходились бы с сеткой в
+    // 1024–1071px.
     const root = document.createElement('div')
     this.contentEl.appendChild(root)
 
-    const wide = createContainerWideLayout(this.contentEl, ResizeObserver)
-    this.wideDispose = wide.dispose
-
+    const wide = ref(false)
     const host = this.model.host()
-
-    this.mountHandle = mountViewScreen(root, {
+    const mountHandle = mountViewScreen(root, {
       screen: TaskPage,
-      wide: wide.wide,
+      wide,
       extend: (app) => {
         app.provide(TASK_PAGE_HOST_KEY, host)
 
@@ -139,6 +140,11 @@ export class TaskView extends TextFileView {
         })
       },
     })
+
+    // Граница смонтирована: раскладка стартует по её текущей ширине и
+    // следует за изменениями наблюдателем; снятие — в onClose.
+    this.mountHandle = mountHandle
+    this.wideDispose = observeWideLayout(mountHandle.pageRoot, wide, ResizeObserver)
 
     // Правка файла руками в «Как markdown»: шлюз пересобирает индекс и
     // будит подписку сам; вид на событии лишь переопределяет идентичность

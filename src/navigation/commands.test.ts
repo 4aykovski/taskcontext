@@ -82,7 +82,7 @@ mock.module('obsidian', () => ({
 
 // Динамический импорт обязателен: подмена модуля должна отработать до первой загрузки.
 const { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } = await import('@/views/view-types')
-const { registerNavigationCommands, resolveTaskFile } = await import('./commands')
+const { registerNavigationCommands, resolveTaskFile, TASK_CONTEXT_COMMANDS } = await import('./commands')
 
 /** Что навигатор получил от команд. */
 const navigatorCalls: Array<{ method: string, args: unknown[] }> = []
@@ -140,6 +140,16 @@ beforeEach(() => {
 })
 
 describe('Команды Obsidian', () => {
+  it('регистрация читает таблицу: каждая строка — одна команда со своим id и подписью', () => {
+    makeCommands()
+
+    expect(registered).toHaveLength(TASK_CONTEXT_COMMANDS.length)
+    for (const [index, spec] of TASK_CONTEXT_COMMANDS.entries()) {
+      expect(registered[index]?.id).toBe(spec.id)
+      expect(registered[index]?.name).toBe(spec.name)
+    }
+  })
+
   it('четыре команды с русскими подписями: сводка, граф, как задачу, новая задача', () => {
     makeCommands()
 
@@ -261,6 +271,21 @@ describe('Команды Obsidian', () => {
     openTask.checkCallback!(true)
     openTask.checkCallback!(true)
 
+    expect(navigatorCalls).toEqual([])
+  })
+})
+
+describe('Правило «когда молчать» против таблицы', () => {
+  it('вне видов TaskContext молчат все строки таблицы, действие не исполняется', () => {
+    makeCommands()
+    const byId = new Map(registered.map(command => [command.id, command]))
+
+    setActive('markdown')
+    for (const spec of TASK_CONTEXT_COMMANDS) {
+      const command = byId.get(spec.id)
+      expect(command).toBeDefined()
+      command!.checkCallback!(true)
+    }
     expect(navigatorCalls).toEqual([])
   })
 })

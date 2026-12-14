@@ -29,11 +29,15 @@ const PortalProbe = defineComponent({
   },
 })
 
-/** Монтирует каркас в контейнер документа подставки. */
+/** Каркасы, открытые в этом файле: afterEach снимает их — приложения не остаются в документе подставки. */
+const mounted: ViewMount[] = []
+
+/** Монтирует каркас в контейнер документа подставки; снятие — за afterEach. */
 function mountProbe(): { container: HTMLElement, handle: ViewMount } {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const handle = mountViewScreen(container, { screen: PortalProbe, wide: ref(false) })
+  mounted.push(handle)
   return { container, handle }
 }
 
@@ -41,8 +45,6 @@ function mountProbe(): { container: HTMLElement, handle: ViewMount } {
 function portalHostOf(container: HTMLElement): Element | undefined {
   return shimChildren(container).find(child => shimAttribute(child, 'data-taskcontext-portals') !== null)
 }
-
-const mounted: ViewMount[] = []
 
 afterEach(() => {
   for (const handle of mounted.splice(0))
@@ -93,5 +95,43 @@ describe('монтирование вида: хост порталов и кор
     })
 
     expect(hostInsideRoot).toBe(false)
+  })
+})
+
+describe('монтирование вида: корень страницы', () => {
+  it('корень страницы — граница контейнерных запросов: свой элемент внутри main без полей', () => {
+    const { container, handle } = mountProbe()
+
+    // Каркас: контейнер вида → хост порталов + корень Vue → main → корень
+    // страницы → экран (§2.4: граница без полей main, по ней же меряет
+    // `wide`, чтобы вкладки и сетка переключались по одной ширине).
+    // Сосед main — якорь фрагмента (регион тостов), не часть раскладки.
+    const host = portalHostOf(container)!
+    const vueRoot = shimChildren(container).find(child => child !== host)!
+    const main = shimChildren(vueRoot).find(child => child.tagName === 'MAIN')!
+    const pageRoot = shimChildren(main)[0]! as HTMLElement
+
+    expect(handle.pageRoot).toBe(pageRoot)
+    expect(shimDetached(handle.pageRoot)).toBe(false)
+  })
+
+  it('корень страницы один, экран — его содержимое', () => {
+    const { handle } = mountProbe()
+
+    expect(shimChildren(handle.pageRoot).length).toBeGreaterThan(0)
+    expect(handle.pageRoot.tagName).toBe('DIV')
+  })
+
+  it('каркас вида создаётся как обычный элемент, не как SVG', () => {
+    // Vue решает по `container instanceof SVGElement`: подставка — не SVG,
+    // и элементы идут через createElement, как в живом Obsidian. Прежняя
+    // подстановка (SVGElement = класс узлов) вела весь каркас через
+    // createElementNS.
+    const doc = document as unknown as { nsCreateCount: number }
+    const before = doc.nsCreateCount
+
+    mountProbe()
+
+    expect(doc.nsCreateCount).toBe(before)
   })
 })

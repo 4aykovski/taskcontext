@@ -210,11 +210,10 @@ mock.module('obsidian', () => ({
   moment: Object.assign(() => 'ru', { locale: () => 'ru' }),
 }))
 
-// main.ts вешает слушатель хоткеев на window: в bun DOM нет — каркасом служит сам globalThis.
-// Правило «когда молчать» читает document.activeElement: без DOM фокуса нет.
-const windowHost = globalThis as unknown as { window: unknown, document: { activeElement: EventTarget | null, createElement: () => Record<string, never> } }
-windowHost.window = globalThis
-windowHost.document = { activeElement: null, createElement: () => ({}) }
+// main.ts вешает слушатель хоткеев на window: в bun DOM нет — каркасом служит
+// сам globalThis, а window и document ставит подстановка preload'а
+// (src/views/dom.test-helpers.ts). Её activeElement всегда null: правило
+// «когда молчать» в тестах видит «фокуса нет».
 
 // Динамический импорт здесь обязателен: `mock.module` обязан отработать до
 // первой загрузки ./main, который статически импортирует obsidian.
