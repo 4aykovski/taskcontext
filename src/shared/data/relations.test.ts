@@ -4,7 +4,7 @@ import type { TaskGateway } from '@/shared/data'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import { T0, testId } from '@/domain/test-helpers'
-import { ConflictError, NotFoundError, ValidationError } from '@/model'
+import { ConflictError, FIELD_RULE_TEXTS, NotFoundError, ValidationError } from '@/model'
 import { BrokenTaskError, createTaskGateway } from './gateway'
 import { createMemoryTaskStorage } from './memory-storage'
 
@@ -419,6 +419,234 @@ describe('deleteRelation', () => {
   it('неизвестная связь — «Связь не найдена»', async () => {
     const { gateway } = await makeWorld()
     await expect(gateway.deleteRelation('epic:01ARZ3NDEKTSV4RRFFQ6G00001:01ARZ3NDEKTSV4RRFFQ6G00002')).rejects.toThrow('Связь не найдена')
+  })
+})
+
+describe('createRelation — пояснение (4.3)', () => {
+  it('создание с пояснением пишет ключ с алиасом канонически, только свой ключ', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+
+    const created = await gateway.createRelation(task.id, {
+      target_id: other.id,
+      type: 'relates',
+      explanation: 'нужна общая командная строка',
+    })
+    expect(created.explanation).toBe('нужна общая командная строка')
+
+    expect(await storage.read(`Задачи/${task.title}.md`))
+      .toContain('related: ["[[Соседняя задача|нужна общая командная строка]]"]')
+    expect(await storage.read(`Задачи/${other.title}.md`)).not.toContain('related:')
+
+    // Связь общая: обе стороны видят одно и то же пояснение.
+    expect((await gateway.getTask(task.id)).relations[0]!.explanation).toBe('нужна общая командная строка')
+    expect((await gateway.getTask(other.id)).relations[0]!.explanation).toBe('нужна общая командная строка')
+  })
+
+  it('обрезка пробелов по краям; одни пробелы и отсутствие поля — запись без алиаса', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { epic, task, other } = await threeTasks(gateway)
+
+    await gateway.createRelation(task.id, { target_id: epic.id, type: 'epic', explanation: '  почему эпик  ' })
+    expect(await storage.read(`Задачи/${task.title}.md`)).toContain('epic: ["[[Эпик запуска|почему эпик]]"]')
+
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'blocks', explanation: '   ' })
+    expect(await storage.read(`Задачи/${task.title}.md`)).toContain('blocked_by: ["[[Соседняя задача]]"]')
+
+    await gateway.createRelation(task.id, { target_id: epic.id, type: 'relates' })
+    expect(await storage.read(`Задачи/${task.title}.md`)).toContain('related: ["[[Эпик запуска]]"]')
+  })
+
+  it('длиннее 200 символов — ValidationError с fields.explanation и двуязычным текстом', async () => {
+    const { gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+
+    const cause = await gateway.createRelation(task.id, {
+      target_id: other.id,
+      type: 'relates',
+      explanation: 'п'.repeat(201),
+    }).then(() => null, (error: unknown) => error)
+
+    expect(cause).toBeInstanceOf(ValidationError)
+    expect((cause as ValidationError).fields.explanation).toEqual(FIELD_RULE_TEXTS.relation_explanation_max)
+  })
+})
+
+describe('updateRelation — правка пояснения (4.3)', () => {
+  it('ставит пояснение на связь без него: id и тип прежние, updated сдвинут у обеих задач', async () => {
+    const world = await makeWorld()
+    const gateway = world.gateway
+    const { task, other } = await threeTasks(gateway)
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates' })
+    const before = (await gateway.getTask(task.id)).relations[0]!
+    const updatedBefore = (await gateway.getTask(task.id)).updated_at
+    const otherBefore = await gateway.getTask(other.id)
+
+    // Связь сдвигает updated: правка идёт позже создания.
+    world.setClock('2026-12-06T20:00:00.000Z')
+    await gateway.updateRelation(before.id, { explanation: 'зачем связь' })
+
+    const after = (await gateway.getTask(task.id)).relations[0]!
+    expect(after.id).toBe(before.id)
+    expect(after.type).toBe(before.type)
+    expect(after.explanation).toBe('зачем связь')
+    // Связь общая: обе стороны видят одно и то же.
+    expect((await gateway.getTask(other.id)).relations[0]!.explanation).toBe('зачем связь')
+    // Связь сдвигает updated обеих задач (ADR 0010).
+    expect((await gateway.getTask(task.id)).updated_at).not.toBe(updatedBefore)
+    expect((await gateway.getTask(other.id)).updated_at).not.toBe(otherBefore.updated_at)
+    expect((await gateway.getTask(task.id)).updated_at).toBe((await gateway.getTask(other.id)).updated_at)
+  })
+
+  it('меняет пояснение и стирает пустой строкой — запись без алиаса', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates', explanation: 'старое' })
+    const id = (await gateway.getTask(task.id)).relations[0]!.id
+
+    await gateway.updateRelation(id, { explanation: 'новое' })
+    expect(await storage.read(`Задачи/${task.title}.md`)).toContain('related: ["[[Соседняя задача|новое]]"]')
+
+    await gateway.updateRelation(id, { explanation: '' })
+    expect((await gateway.getTask(task.id)).relations[0]!.explanation).toBeNull()
+    expect(await storage.read(`Задачи/${task.title}.md`)).toContain('related: ["[[Соседняя задача]]"]')
+    // Связь на месте — стёрлось пояснение, не ребро.
+    expect((await gateway.getTask(task.id)).relations).toHaveLength(1)
+  })
+
+  it('ребро, записанное руками в оба файла, переписывается в обоих держателях', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+
+    const taskFile = await storage.read(`Задачи/${task.title}.md`)
+    await storage.put(`Задачи/${task.title}.md`, taskFile?.replace('archived:', 'related: ["[[Соседняя задача|первое]]"]\narchived:') ?? '')
+    const otherFile = await storage.read(`Задачи/${other.title}.md`)
+    await storage.put(`Задачи/${other.title}.md`, otherFile?.replace('archived:', 'related: ["[[Общая командная строка|второе]]"]\narchived:') ?? '')
+
+    const id = (await gateway.listRelations()).items[0]!.id
+    await gateway.updateRelation(id, { explanation: 'одно пояснение' })
+
+    expect(await storage.read(`Задачи/${task.title}.md`)).toContain('related: ["[[Соседняя задача|одно пояснение]]"]')
+    expect(await storage.read(`Задачи/${other.title}.md`)).toContain('related: ["[[Общая командная строка|одно пояснение]]"]')
+  })
+
+  it('правка переписывает запись канонически из разобранной ссылки: подзаголовок уходит, соседние строки и чужие ключи дословно', async () => {
+    const { storage, gateway } = await makeWorld({
+      files: {
+        'Задачи/Задача.md': [
+          '---',
+          'taskcontext: task',
+          'id: 01ARZ3NDEKTSV4RRFFQ6G00001',
+          'status: active',
+          'created: 2026-12-08T10:12:00Z',
+          'updated: 2026-12-08T10:12:00Z',
+          'completed:',
+          'archived:',
+          'related: ["[[Соседняя#Раздел|старое пояснение]]"]',
+          'foreign: value',
+          '---',
+          '',
+          '## Focus',
+          '',
+          'Строка фокуса.',
+        ].join('\n'),
+        'Задачи/Соседняя.md': [
+          '---',
+          'taskcontext: task',
+          'id: 01ARZ3NDEKTSV4RRFFQ6G00002',
+          'status: active',
+          'created: 2026-12-08T10:12:00Z',
+          'updated: 2026-12-08T10:12:00Z',
+          '---',
+          '',
+          '## Focus',
+          '',
+        ].join('\n'),
+      },
+    })
+
+    const id = (await gateway.getTask('01ARZ3NDEKTSV4RRFFQ6G00001')).relations[0]!.id
+    await gateway.updateRelation(id, { explanation: 'новое пояснение' })
+
+    const source = await storage.read('Задачи/Задача.md')
+    expect(source).toContain('related: ["[[Соседняя|новое пояснение]]"]')
+    expect(source).toContain('foreign: value')
+    expect(source).toContain('Строка фокуса.')
+    expect(source).toContain('completed:')
+  })
+
+  it('правка доступна у ребра с пропавшим соседом', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates' })
+    await storage.remove(`Задачи/${other.title}.md`)
+
+    const id = (await gateway.getTask(task.id)).relations[0]!.id
+    await gateway.updateRelation(id, { explanation: 'пояснение о связи' })
+
+    expect((await gateway.getTask(task.id)).relations[0]!.explanation).toBe('пояснение о связи')
+  })
+
+  it('неизвестный id — NotFoundError с двуязычным текстом', async () => {
+    const { gateway } = await makeWorld()
+
+    const cause = await gateway.updateRelation('relates:01ARZ3NDEKTSV4RRFFQ6G00001:01ARZ3NDEKTSV4RRFFQ6G00002', { explanation: 'зачем' })
+      .then(() => null, (error: unknown) => error)
+
+    expect(cause).toBeInstanceOf(NotFoundError)
+    expect((cause as NotFoundError).text).toEqual({ ru: 'Связь не найдена', en: 'The relation is not found' })
+  })
+
+  it('нарушенный файл держателя — BrokenTaskError, файл не изменён', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates' })
+
+    // Файл держателя ломается между индексацией ребра и записью: чтение
+    // держателя при process отдаёт нарушенный текст. Событий нет — индекс
+    // держит ребро, запись отклоняется BrokenTaskError.
+    const holderPath = `Задачи/${task.title}.md`
+    const intact = await storage.read(holderPath)
+    const broken = `---\ntaskcontext: task\nid: ${task.id}\nstatus: active\n---\n`
+    const flaky: TaskStorage = {
+      read: path => storage.read(path),
+      process: (path, rewrite) => storage.process(path, source => path === holderPath ? rewrite(broken) : rewrite(source)),
+      create: (path, source) => storage.create(path, source),
+      rename: (path, newPath) => storage.rename(path, newPath),
+      listMarkdownFiles: () => storage.listMarkdownFiles(),
+      cachedFrontmatter: path => storage.cachedFrontmatter(path),
+      resolveLink: (linkpath, sourcePath) => storage.resolveLink(linkpath, sourcePath),
+      subscribe: handlers => storage.subscribe(handlers),
+    }
+    const flakyGateway = await createTaskGateway({
+      storage: flaky,
+      now: () => new Date(Date.parse(T0) + 3_600_000).toISOString(),
+      nextId: () => testId(99),
+      getTasksFolder: () => 'Задачи',
+    })
+
+    const id = (await gateway.listRelations()).items[0]!.id
+    try {
+      await flakyGateway.updateRelation(id, { explanation: 'зачем' })
+      expect.unreachable()
+    }
+    catch (cause) {
+      expect(cause).toBeInstanceOf(BrokenTaskError)
+    }
+    // Файл остаётся как был.
+    expect(await storage.read(holderPath)).toBe(intact)
+    void other
+  })
+
+  it('длиннее 200 символов — ValidationError по полю explanation, файл не пишется', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates' })
+    const before = await storage.read(`Задачи/${task.title}.md`)
+    const id = (await gateway.getTask(task.id)).relations[0]!.id
+
+    await expect(gateway.updateRelation(id, { explanation: 'п'.repeat(201) })).rejects.toThrow(ValidationError)
+    expect(await storage.read(`Задачи/${task.title}.md`)).toBe(before)
   })
 })
 

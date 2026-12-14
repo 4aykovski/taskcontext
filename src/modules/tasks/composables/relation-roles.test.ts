@@ -25,6 +25,7 @@ function relationFixture(overrides: Partial<TaskRelation> = {}): TaskRelation {
     from_id: CURRENT_ID,
     to_id: OTHER_ID,
     type: 'epic',
+    explanation: null,
     created_at: null,
     other: {
       id: OTHER_ID,

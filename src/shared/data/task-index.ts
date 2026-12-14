@@ -60,6 +60,8 @@ export interface IndexedRelation {
   type: Relation['type']
   from_id: string
   to_id: string
+  /** Пояснение связи — алиас первой держащей записи (ADR 0010, 4.3); null — пояснения нет. */
+  explanation: string | null
   holders: IndexedRelationHolder[]
 }
 
@@ -438,7 +440,9 @@ export class TaskIndex {
           const record: IndexedRelationHolder = { id: holderId, path: holder.path, key, entry: item.text }
           const existing = edges.get(id)
           if (existing === undefined) {
-            edges.set(id, { id, type, from_id: from, to_id: to, holders: [record] })
+            // Ребро, записанное руками в оба файла, склеивается в одно:
+            // пояснение берётся у первой держащей записи.
+            edges.set(id, { id, type, from_id: from, to_id: to, explanation: item.link.alias, holders: [record] })
           }
           else {
             existing.holders.push(record)
@@ -466,6 +470,7 @@ export class TaskIndex {
           from_id: edge.from_id,
           to_id: edge.to_id,
           type: edge.type,
+          explanation: edge.explanation,
           created_at: null,
           other: other === undefined
             ? null

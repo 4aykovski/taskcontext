@@ -34,6 +34,7 @@ export {
   epicWouldCycle,
   hasRelation,
   relationEndpoints,
+  relationExplanation,
   relationIdOf,
 } from './relations'
 export {

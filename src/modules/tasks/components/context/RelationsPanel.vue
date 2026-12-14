@@ -3,13 +3,15 @@ import type { Ref } from 'vue'
 import type { RelationNavigator } from '../../composables/relation-form'
 import type { Task, TaskCard } from '@/model'
 import { PhGraph, PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { resolveText } from '@/model'
 import { STATUS_BY_VALUE, STATUS_TABS } from '@/modules/summary/statuses'
 import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
 import { Button } from '@/shared/ui/button'
 import { interfaceLocale } from '../../composables/locale'
 import { neighborAfterRemoval } from '../../composables/neighbor'
 import { createRelationRemoval } from '../../composables/relation-delete'
+import { createRelationExplanation, TEXTS } from '../../composables/relation-explanation'
 import { createRelationForm } from '../../composables/relation-form'
 import {
   describeRelation,
@@ -37,8 +39,10 @@ import { useRelationsDeps } from '../../composables/relations-deps'
  * читает пришедший документ. Верхняя строка несёт иконную кнопку «На
  * графе» — локальный граф с центром на этой задаче (ADR 0013), видна и у
  * задачи без связей; на карточке «Входит в эпик» рядом с корзиной иконка
- * перехода к эпику — тот же граф с центром на файле эпика. Встраивание
- * пятой вкладкой — тикет #13.
+ * перехода к эпику — тот же граф с центром на файле эпика. У связи может
+ * быть пояснение (4.3): строка в карточке правится на месте, без него —
+ * приглушённое «Добавить пояснение…» на hover карточки; форма создания
+ * несёт поле «Зачем эта связь». Встраивание пятой вкладкой — тикет #13.
  */
 const props = defineProps<{
   /** Документ задачи: связи читаются из него, текущая задача — цель исключается. */
@@ -68,6 +72,7 @@ const locale = interfaceLocale()
 
 const form = createRelationForm({ task: taskRef(), gateway, locale })
 const removal = createRelationRemoval({ gateway, locale })
+const explanation = createRelationExplanation({ task: taskRef(), gateway, locale })
 
 function taskRef(): Ref<Task> {
   return computed(() => props.task)
@@ -177,6 +182,53 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
     deleteButtons.value[neighbor.id]?.focus()
   else
     focusTarget()
+}
+
+/** Строки пояснений для возврата фокуса после правки. */
+const explanationLines = ref<Record<string, HTMLButtonElement | null>>({})
+
+function setExplanationLineRef(relationId: string) {
+  return (element: unknown) => {
+    explanationLines.value[relationId] = element as HTMLButtonElement | null
+  }
+}
+
+/** Поле правки пояснения — открыто не больше одного. */
+const explanationInput = ref<HTMLInputElement | null>(null)
+
+// Открытие правки: каретка в конец прежнего текста (как у названия шага).
+watch(explanation.editingId, (id) => {
+  if (id === null)
+    return
+
+  void nextTick(() => {
+    const input = explanationInput.value
+
+    if (!input)
+      return
+
+    input.focus()
+
+    const end = input.value.length
+
+    input.setSelectionRange(end, end)
+  })
+})
+
+/** Сохраняет правку пояснения (`Enter`, уход из поля); после закрытия фокус возвращается на строку пояснения. */
+async function commitExplanation(relationId: string): Promise<void> {
+  const closed = await explanation.commit()
+  if (!closed)
+    return
+
+  await nextTick()
+  explanationLines.value[relationId]?.focus()
+}
+
+/** Отменяет правку пояснения (`Esc`); фокус возвращается на строку пояснения. */
+function cancelExplanation(relationId: string): void {
+  explanation.cancel()
+  void nextTick(() => explanationLines.value[relationId]?.focus())
 }
 </script>
 
@@ -320,6 +372,32 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
               </button>
             </div>
 
+            <!-- Пояснение связи (4.3): необязательное, лимит держит домен —
+                 его текст под полем отдельно от ошибки формы. -->
+            <div>
+              <label
+                for="relation-explanation"
+                class="mb-1.5 block text-[13px] font-medium text-fg-2"
+              >
+                {{ resolveText(TEXTS.explanationField, locale) }}
+              </label>
+
+              <input
+                id="relation-explanation"
+                v-model="form.explanation.value"
+                type="text"
+                class="min-h-9 w-full rounded-md border border-border-ctrl bg-surface-2 px-2.5 py-1.5 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+
+              <p
+                v-if="form.explanationError.value"
+                class="mt-1.5 text-xs leading-[1.5] text-destructive"
+                role="alert"
+              >
+                {{ form.explanationError.value }}
+              </p>
+            </div>
+
             <p
               v-if="form.error.value"
               class="text-xs leading-[1.5] text-destructive"
@@ -427,6 +505,55 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                   class="min-w-0 [overflow-wrap:anywhere]"
                 >{{ row.title }}</span>
               </span>
+
+              <!-- Пояснение к связи (4.3): строка под соседом и над
+                 мета-строкой, у «Задача удалена» тоже; правка на месте —
+                 Enter сохраняет, Esc отменяет, уход из поля сохраняет. -->
+              <template
+                v-if="explanation.editingId.value === row.relation.id"
+              >
+                <input
+                  ref="explanationInput"
+                  v-model="explanation.draft.value"
+                  type="text"
+                  :disabled="explanation.pending.value"
+                  :aria-label="resolveText(TEXTS.explanationInput, locale)"
+                  :data-testid="`relations-explanation-input-${row.relation.id}`"
+                  class="w-full border-none bg-transparent p-0 text-[13px] leading-[1.5] text-fg-2 focus:outline-none"
+                  @keydown.enter.prevent="commitExplanation(row.relation.id)"
+                  @keydown.esc.prevent="cancelExplanation(row.relation.id)"
+                  @blur="commitExplanation(row.relation.id)"
+                >
+
+                <p
+                  v-if="explanation.error.value"
+                  class="text-xs leading-[1.5] text-destructive"
+                  role="alert"
+                >
+                  {{ explanation.error.value }}
+                </p>
+              </template>
+
+              <button
+                v-else-if="row.relation.explanation"
+                :ref="setExplanationLineRef(row.relation.id)"
+                type="button"
+                class="text-left text-[13px] leading-[1.5] text-fg-2 [overflow-wrap:anywhere] hover:underline hover:underline-offset-4 max-md:min-h-9"
+                :data-testid="`relations-explanation-${row.relation.id}`"
+                @click="explanation.start(row.relation)"
+              >
+                {{ row.relation.explanation }}
+              </button>
+              <button
+                v-else
+                :ref="setExplanationLineRef(row.relation.id)"
+                type="button"
+                class="text-left text-[13px] leading-[1.5] text-fg-3 opacity-0 transition-[color,opacity] duration-150 [overflow-wrap:anywhere] hover:text-fg-2 hover:underline hover:underline-offset-4 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100"
+                :data-testid="`relations-explanation-add-${row.relation.id}`"
+                @click="explanation.start(row.relation)"
+              >
+                {{ resolveText(TEXTS.addExplanation, locale) }}
+              </button>
 
               <span
                 v-if="row.meta"

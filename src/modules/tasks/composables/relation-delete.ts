@@ -7,7 +7,8 @@ import { relationErrorText } from './relation-form'
 /**
  * Удаление связи вкладки «Связи» (дизайн §2.4.3): успех — тост с
  * «Отменить», отказ — тост с текстом ошибки. Отмена пересоздаёт связь
- * прежними параметрами: направление выводится из сырого `from_id`.
+ * прежними параметрами: направление выводится из сырого `from_id`,
+ * пояснение переносится как есть (4.3).
  */
 
 /** Зависимости удаления: шлюз и язык текстов ошибок (настройка 5.2, пока русский). */
@@ -28,6 +29,7 @@ export function createRelationRemoval(deps: {
       target_id: relation.other.id,
       type: relation.type,
       current_is_source: relation.from_id === task.id,
+      explanation: relation.explanation ?? undefined,
     }
   }
 

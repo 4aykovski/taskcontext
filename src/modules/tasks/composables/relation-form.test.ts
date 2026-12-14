@@ -48,9 +48,28 @@ describe('relationRequestBody — заявка из состояния форм�
       targetId: ref(OTHER),
       type: ref('blocks'),
       currentIsSource: ref(true),
+      explanation: ref(''),
     })
 
     expect(form).toEqual({ target_id: OTHER, type: 'blocks', current_is_source: true })
+  })
+
+  it('непустое пояснение попадает в заявку, пустое — нет', () => {
+    const filled = relationRequestBody({
+      targetId: ref(OTHER),
+      type: ref('relates'),
+      currentIsSource: ref(false),
+      explanation: ref('  зачем связь  '),
+    })
+    expect(filled.explanation).toBe('  зачем связь  ')
+
+    const empty = relationRequestBody({
+      targetId: ref(OTHER),
+      type: ref('relates'),
+      currentIsSource: ref(false),
+      explanation: ref(''),
+    })
+    expect('explanation' in empty).toBe(false)
   })
 })
 
@@ -177,6 +196,57 @@ describe('relationErrorText — тексты ошибок', () => {
   })
 })
 
+describe('createRelationForm — пояснение связи', () => {
+  it('создаёт связь с пояснением и чистит поле вместе с целью', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+    const other = await taskOf(gateway, 'Соседняя задача')
+    const form = createRelationForm({ task, gateway })
+
+    form.targetId.value = other.id
+    form.type.value = 'relates'
+    form.explanation.value = '  зачем связь  '
+
+    expect(await form.submit()).toBe(true)
+    expect(form.targetId.value).toBe('')
+    expect(form.explanation.value).toBe('')
+    expect(form.explanationError.value).toBeNull()
+
+    const saved = await gateway.getTask(task.value.id)
+    expect(saved.relations[0]!.explanation).toBe('зачем связь')
+  })
+
+  it('ошибка длины — под полем отдельно от ошибки формы', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+    const other = await taskOf(gateway, 'Соседняя задача')
+    const form = createRelationForm({ task, gateway })
+
+    form.targetId.value = other.id
+    form.type.value = 'relates'
+    form.explanation.value = 'п'.repeat(201)
+
+    expect(await form.submit()).toBe(false)
+    expect(form.explanationError.value).toBe('Пояснение не может быть длиннее 200 символов')
+    expect(form.error.value).toBeNull()
+    // Цель на месте: связь не создана.
+    expect(form.targetId.value).toBe(other.id)
+  })
+
+  it('сброс чистит пояснение и его ошибку', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+    const form = createRelationForm({ task, gateway })
+
+    form.explanation.value = 'зачем'
+    form.explanationError.value = 'ошибка'
+    form.reset()
+
+    expect(form.explanation.value).toBe('')
+    expect(form.explanationError.value).toBeNull()
+  })
+})
+
 describe('createRelationRemoval — удаление с отменой', () => {
   it('успех: тост с «Отменить», отмена пересоздаёт связь прежними параметрами', async () => {
     const gateway = await makeGateway()
@@ -199,6 +269,25 @@ describe('createRelationRemoval — удаление с отменой', () => {
     const restored = (await gateway.getTask(task.id)).relations[0]
     expect(restored?.other?.id).toBe(other.id)
     expect(restored?.type).toBe('epic')
+  })
+
+  it('отмена восстанавливает связь с пояснением', async () => {
+    const gateway = await makeGateway()
+    const task = await taskOf(gateway, 'Задача')
+    const other = await taskOf(gateway, 'Соседняя задача')
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates', explanation: 'зачем связь' })
+    const relation = (await gateway.getTask(task.id)).relations[0]!
+
+    const removal = createRelationRemoval({ gateway })
+    expect(await removal.remove(task, relation)).toBe(true)
+    expect(removal.undoRequest(task, relation)?.explanation).toBe('зачем связь')
+
+    const { runAction } = useToast()
+    runAction()
+    await removal.undo.value
+    const restored = (await gateway.getTask(task.id)).relations[0]
+    expect(restored?.explanation).toBe('зачем связь')
+    expect(restored?.other?.id).toBe(other.id)
   })
 
   it('связь с пропавшим соседом удаляется без отмены — пересоздавать нечего', async () => {

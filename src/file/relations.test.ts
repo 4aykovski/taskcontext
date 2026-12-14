@@ -49,6 +49,15 @@ describe('wikilinkFor', () => {
   it('каноническая запись новой связи — без алиаса', () => {
     expect(wikilinkFor('Запуск интерфейса TaskContext v1')).toBe('[[Запуск интерфейса TaskContext v1]]')
   })
+
+  it('с пояснением пишет алиас после `|` (ADR 0010)', () => {
+    expect(wikilinkFor('Запуск интерфейса TaskContext v1', 'нужна общая командная строка'))
+      .toBe('[[Запуск интерфейса TaskContext v1|нужна общая командная строка]]')
+  })
+
+  it('пояснения нет (null) — запись без алиаса', () => {
+    expect(wikilinkFor('Задача', null)).toBe('[[Задача]]')
+  })
 })
 
 describe('readFileRelations', () => {
