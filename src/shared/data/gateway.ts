@@ -99,6 +99,15 @@ export interface TaskGatewayDeps {
  */
 export type TaskSubscriber = (task: Task | null) => void
 
+/**
+ * Подписка на перестроение индекса (сводка #14): обратный вызов зовётся
+ * без аргументов, когда событие хранилища затронуло файлы задач — создан,
+ * изменён, удалён, переименован или испорчен файл с маркером. События
+ * посторонних заметок вызова не дают. Немедленного вызова при подписке
+ * нет — только по факту изменения.
+ */
+export type IndexSubscriber = () => void
+
 /** Поверхность шлюза задач: те же имена, параметры и типы, что у прежнего шлюза. */
 export interface TaskGateway {
   getTask: (id: string) => Promise<Task>
@@ -144,6 +153,11 @@ export interface TaskGateway {
   taskIdForPath: (path: string) => string | null
   /** Нарушенные файлы индекса — с перечнем проблем, для пометки в сводке. */
   listBrokenTasks: () => BrokenTaskItem[]
+  /**
+   * Подписка на перестроение индекса: сводка перезагружает список, счётчики
+   * и фасеты при изменениях файлов задач в vault. Отписка — снятие вида.
+   */
+  subscribeAll: (callback: IndexSubscriber) => () => void
   /** Отписка от событий хранилища — настоящий `onunload` плагина. */
   dispose: () => void
 }
@@ -193,6 +207,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
   const domain: DomainDeps = { now: deps.now, nextId: deps.nextId }
   const index = new TaskIndex(deps.storage)
   const subscribers = new Map<string, Set<TaskSubscriber>>()
+  const indexSubscribers = new Set<IndexSubscriber>()
 
   /** Будит подписчиков затронутых id: документ или null по текущему состоянию индекса. */
   function notify(ids: string[]): void {
@@ -208,9 +223,31 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     }
   }
 
-  /** Перечитывает путь и будит подписчиков. Обрыв события (например, ошибка чтения) не рушит рассылку — следующим событием или пересборкой индекс догонит. */
-  function resync(path: string): Promise<void> {
-    return index.sync(path).then(notify)
+  /** Будит подписчиков перестроения индекса (сводка). */
+  function notifyAll(): void {
+    for (const callback of [...indexSubscribers]) {
+      callback()
+    }
+  }
+
+  /** Путь представлен в индексе: чистой задачей или нарушенной записью. */
+  function isIndexPath(path: string): boolean {
+    return index.idAt(path) !== null || index.brokenAt(path) !== null
+  }
+
+  /** Перечитывает путь, будит подписчиков и отвечает затронутые id. Обрыв события (например, ошибка чтения) не рушит рассылку — следующим событием или пересборкой индекс догонит. */
+  function resync(path: string): Promise<string[]> {
+    return index.sync(path).then((ids) => {
+      notify(ids)
+      return ids
+    })
+  }
+
+  /** Событие файла: перечитать и решить, коснулось ли оно файлов задач. */
+  function resyncAndNotifyAll(path: string): Promise<void> {
+    return resync(path)
+      .then(ids => (ids.length > 0 || isIndexPath(path) ? notifyAll() : undefined))
+      .catch(() => {})
   }
 
   /** Документ по свежезаписанному файлу: индекс держит разбор последнего текста; сломанная запись отклоняется, файл не откатывается. */
@@ -230,17 +267,31 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
   // тестах), разрешает операцию после догрузки; живой Obsidian — нет, там
   // догрузка ведёт себя как обычно.
   const offStorage = deps.storage.subscribe({
-    created: path => resync(path).catch(() => {}),
-    modified: path => resync(path).catch(() => {}),
+    created: path => resyncAndNotifyAll(path),
+    modified: path => resyncAndNotifyAll(path),
     deleted: (path) => {
-      notify(index.forget(path))
+      // Проверка до forget: после него путь уже не представлен в индексе.
+      const indexed = isIndexPath(path)
+      const affected = index.forget(path)
+      notify(affected)
+      if (indexed || affected.length > 0)
+        notifyAll()
     },
     renamed: (path, oldPath) => {
+      const indexed = isIndexPath(oldPath)
       const affected = index.forget(oldPath)
-      return index.sync(path).then(ids => notify([...affected, ...ids])).catch(() => {})
+      return resync(path)
+        .then((ids) => {
+          notify([...affected, ...ids])
+          if (indexed || affected.length > 0 || ids.length > 0 || isIndexPath(path))
+            notifyAll()
+        })
+        .catch(() => {})
     },
-    metadataChanged: path => resync(path).catch(() => {}),
-    metadataResolved: () => index.rebuildAll().then(notify).catch(() => {}),
+    metadataChanged: path => resyncAndNotifyAll(path),
+    // Кэш разметыл файлы целиком: события creation не было, а состав задач
+    // мог измениться — сводка перечитывает список.
+    metadataResolved: () => index.rebuildAll().then(ids => notify(ids)).then(notifyAll).catch(() => {}),
   })
 
   // Первый скан: в памяти хранилище готово сразу, в Obsidian кэш метаданных
@@ -681,9 +732,18 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
       return index.brokenItems()
     },
 
+    subscribeAll(callback) {
+      indexSubscribers.add(callback)
+
+      return () => {
+        indexSubscribers.delete(callback)
+      }
+    },
+
     dispose() {
       offStorage()
       subscribers.clear()
+      indexSubscribers.clear()
     },
   }
 

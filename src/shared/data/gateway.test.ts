@@ -1023,3 +1023,120 @@ describe('Шлюз: подписка', () => {
     expect(seen).toEqual([])
   })
 })
+
+describe('Шлюз: подписка на перестроение индекса (сводка #14)', () => {
+  it('создание файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Задачи/Новая.md', taskFile({ title: 'Новая' }))
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.listTasks({})).total).toBe(1)
+  })
+
+  it('правка файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+    await gateway.createTask({ title: 'Задача' })
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Задачи/Задача.md', taskFile({ title: 'Задача', focus: 'Правка руками' }))
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.getTask((await gateway.listTasks({})).items[0]!.id)).focus).toBe('Правка руками')
+  })
+
+  it('удаление файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+    const created = await gateway.createTask({ title: 'Задача' })
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.remove('Задачи/Задача.md')
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.listTasks({})).total).toBe(0)
+    expect(created.id).not.toBe('')
+  })
+
+  it('переименование файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+    await gateway.createTask({ title: 'Старое' })
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.rename('Задачи/Старое.md', 'Задачи/Новое.md')
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.listTasks({})).items[0].title).toBe('Новое')
+  })
+
+  it('сломанный файл задачи будит подписчика — сводка показывает блок нарушенных', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Задачи/Сломан.md', taskFile({ title: 'Сломан' }).replace('id: 01ARZ3NDEKTSV4RRFFQ6G00001\n', ''))
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect(gateway.listBrokenTasks()).toHaveLength(1)
+  })
+
+  it('заметка без маркера не будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Заметки/Просто.md', '# Просто заметка\n\nТекст без маркера.\n')
+
+    expect(rebuilt).toBe(0)
+  })
+
+  it('запись через шлюз будит подписчика — список, счётчики и фасеты перезагружаются', async () => {
+    const { gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await gateway.createTask({ title: 'Задача' })
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.getTaskCounts()).active).toBe(1)
+  })
+
+  it('отписка снимает вызовы', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    const unsubscribe = gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+    unsubscribe()
+
+    await storage.put('Задачи/Новая.md', taskFile({ title: 'Новая' }))
+
+    expect(rebuilt).toBe(0)
+  })
+})

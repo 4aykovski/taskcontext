@@ -1,4 +1,4 @@
-import type { App, PluginManifest, ViewState } from 'obsidian'
+import type { App, PluginManifest, ViewState, WorkspaceLeaf } from 'obsidian'
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 
 /** Содержимое data.json подменённого Obsidian. */
@@ -29,7 +29,7 @@ class MockTFile {
 
 /** Лист подменённого WorkspaceLeaf: записывает состояния и закрытие. */
 class FakeLeaf {
-  view: { getType: () => string, file: unknown }
+  view: { getType: () => string, getViewType: () => string, file: unknown }
   readonly viewStates: ViewState[] = []
   detached = false
   private currentType: string
@@ -38,7 +38,7 @@ class FakeLeaf {
   constructor(type: string, file: string | null = null) {
     this.currentType = type
     this.filePath = file
-    this.view = { getType: () => this.currentType, file: null }
+    this.view = { getType: () => this.currentType, getViewType: () => this.currentType, file: null }
   }
 
   getViewState(): ViewState {
@@ -171,13 +171,33 @@ mock.module('obsidian', () => ({
   FileView: class MockFileView {
     file: unknown = null
   },
+  // Вид сводки — наследник ItemView: каркас — лист, приложение и
+  // сериализация состояния; монтирование интерфейса проверяет человек.
+  ItemView: class MockItemView {
+    leaf: unknown
+    app = FAKE_APP
+
+    constructor(leaf: unknown) {
+      this.leaf = leaf
+    }
+
+    async setState(): Promise<void> {}
+
+    getState(): Record<string, unknown> {
+      return {}
+    }
+  },
   WorkspaceLeaf: FakeLeaf,
   normalizePath: fakeNormalizePath,
+  // Язык интерфейса ошибок: язык Obsidian в тестах — русский.
+  moment: Object.assign(() => 'ru', { locale: () => 'ru' }),
 }))
 
 // main.ts вешает слушатель хоткеев на window: в bun DOM нет — каркасом служит сам globalThis.
-const windowHost = globalThis as unknown as { window: unknown }
+// Правило «когда молчать» читает document.activeElement: без DOM фокуса нет.
+const windowHost = globalThis as unknown as { window: unknown, document: { activeElement: EventTarget | null, createElement: () => Record<string, never> } }
 windowHost.window = globalThis
+windowHost.document = { activeElement: null, createElement: () => ({}) }
 
 // Динамический импорт здесь обязателен: `mock.module` обязан отработать до
 // первой загрузки ./main, который статически импортирует obsidian.
@@ -316,7 +336,7 @@ describe('Проводка навигации (ADR 0011)', () => {
   it('onload регистрирует три команды с checkCallback', async () => {
     await loadPlugin()
 
-    expect(addedCommands.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task'])
+    expect(addedCommands.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task'])
     expect(addedCommands.every(command => typeof command.checkCallback === 'function')).toBe(true)
   })
 
@@ -372,11 +392,79 @@ describe('Проводка навигации (ADR 0011)', () => {
   })
 })
 
+describe('Проводка вида сводки и окна новой задачи (тикеты 3.2–3.3)', () => {
+  it('onload регистрирует виды задачи и сводки', async () => {
+    await loadPlugin()
+
+    expect([...registeredViews.keys()].sort()).toEqual([VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK])
+  })
+
+  it('фабрика вида строит сводку своего типа и принимает статус первого открытия', async () => {
+    await loadPlugin()
+    const leaf = new FakeLeaf('empty')
+    const view = registeredViews.get(VIEW_TYPE_SUMMARY)!(leaf as never) as {
+      getViewType: () => string
+      getDisplayText: () => string
+      getIcon: () => string
+      setState: (state: unknown, result: unknown) => Promise<void>
+      model: { initialStatus: { value: unknown } }
+    }
+
+    expect(view.getViewType()).toBe(VIEW_TYPE_SUMMARY)
+    expect(view.getDisplayText()).toBe('TaskContext: сводка')
+    expect(view.getIcon()).toBe('layout-list')
+
+    await view.setState({ status: 'archived' }, {})
+    expect(view.model.initialStatus.value).toBe('archived')
+  })
+
+  it('команда «Создать задачу» зарегистрирована с клавишей по умолчанию Alt+N', async () => {
+    await loadPlugin()
+
+    const command = addedCommands.find(entry => entry.id === 'new-task')
+    expect(command).toBeDefined()
+    expect(command?.name).toBe('Создать задачу')
+    expect((command as { hotkeys?: Array<{ modifiers: string[], key: string }> }).hotkeys).toEqual([{ modifiers: ['Alt'], key: 'N' }])
+    expect(typeof command?.checkCallback).toBe('function')
+  })
+
+  it('checkCallback команды «Создать задачу» сводится с активным видом TaskContext', async () => {
+    const loaded = await loadPlugin()
+    const command = addedCommands.find(entry => entry.id === 'new-task')
+
+    // Активный лист — не TaskContext: команда недоступна.
+    expect(command?.checkCallback!(true)).toBe(false)
+
+    const summaryLeaf = new FakeLeaf(VIEW_TYPE_SUMMARY)
+    workspaceLeaves.push(summaryLeaf)
+    // Активный лист типизирован WorkspaceLeaf: подставка структурно беднее.
+    FAKE_APP.workspace.activeLeaf = summaryLeaf as unknown as WorkspaceLeaf
+    expect(command?.checkCallback!(true)).toBe(true)
+
+    // Исполнение: вкладка сводки уже открыта — навигатор активирует её,
+    // а запрос окна новой задачи дожидается монтирования (onOpen сводки).
+    command?.checkCallback!(false)
+    expect(summaryLeaf.viewStates).toEqual([])
+    expect(loaded.consumePendingNewTask()).toBe(true)
+    expect(loaded.consumePendingNewTask()).toBe(false)
+  })
+
+  it('navigator.openNewTask без открытой сводки открывает вкладку и оставляет запрос окна', async () => {
+    const loaded = await loadPlugin()
+
+    loaded.navigator!.openNewTask()
+
+    const summaryLeaf = workspaceLeaves.at(-1)!
+    expect(summaryLeaf.viewStates[0]).toEqual({ type: VIEW_TYPE_SUMMARY, state: {}, active: true })
+    expect(loaded.consumePendingNewTask()).toBe(true)
+  })
+})
+
 describe('Проводка вида задачи (ADR 0011, тикет 3.1)', () => {
   it('onload регистрирует вид задачи своего типа', async () => {
     await loadPlugin()
 
-    expect([...registeredViews.keys()]).toEqual([VIEW_TYPE_TASK])
+    expect(registeredViews.has(VIEW_TYPE_TASK)).toBe(true)
     expect(typeof registeredViews.get(VIEW_TYPE_TASK)).toBe('function')
   })
 
@@ -407,5 +495,15 @@ describe('Проводка вида задачи (ADR 0011, тикет 3.1)', ()
     expect(typeof loaded.gateway!.taskPath).toBe('function')
     expect(typeof loaded.gateway!.taskIdForPath).toBe('function')
     expect(loaded.gateway!.taskIdForPath('Нет такой.md')).toBeNull()
+  })
+})
+
+describe('Проводка окна новой задачи (тикеты 3.2–3.3, продолжение)', () => {
+  it('onunload снимает запрос окна новой задачи', async () => {
+    const loaded = await loadPlugin()
+    loaded.navigator!.openNewTask()
+    loaded.onunload()
+
+    expect(loaded.consumePendingNewTask()).toBe(false)
   })
 })

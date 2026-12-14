@@ -6,13 +6,15 @@ import { formatTimestamp } from '@/file'
 import { createTaskGateway } from '@/shared/data'
 import { createObsidianTaskStorage } from '@/shared/data/obsidian-storage'
 import { createUlidGenerator } from '@/shared/data/ulid'
+import { SummaryView } from '@/views/summary-view'
 import { TaskView } from '@/views/task-view'
 import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { createHotkeyListener } from './hotkeys/listener'
+import { isEditableTarget } from './modules/hotkeys/editable-target'
 import { registerNavigationCommands } from './navigation/commands'
 import { OpenInterceptor } from './navigation/intercept'
 import { createNavigator } from './navigation/navigator'
-import { activeViewType } from './navigation/workspace'
+import { activeViewType, isTaskcontextViewActive } from './navigation/workspace'
 import { DEFAULT_SETTINGS, resolveSettings } from './settings'
 import { TaskContextSettingTab } from './settings-tab'
 import './styles.css'
@@ -36,6 +38,12 @@ export default class TaskContextPlugin extends Plugin {
 
   /** Перехват открытия файлов с маркером; ставится и снимается вместе с плагином. */
   private interceptor: OpenInterceptor | null = null
+
+  /** Открытые виды сводки: окно новой задачи открывает активный из них. */
+  private summaryViews = new Set<SummaryView>()
+
+  /** Запрос окна новой задачи пришёл раньше смонтированной сводки — исполнится в её `onOpen`. */
+  private pendingNewTask = false
 
   /**
    * Папка, введённая в настройках: нормализуется `normalizePath()` и
@@ -73,6 +81,7 @@ export default class TaskContextPlugin extends Plugin {
       app: this.app,
       taskPath: id => gateway.taskPath(id),
       interceptor: this.interceptor,
+      onNewTask: () => this.openNewTask(),
     })
 
     registerNavigationCommands(this, {
@@ -81,15 +90,68 @@ export default class TaskContextPlugin extends Plugin {
       activeElement: () => document.activeElement,
     })
 
+    // «Создать задачу» (§2.5): командой Obsidian с клавишей по умолчанию
+    // Alt/⌥+N — у прочих команд TaskContext клавиш по умолчанию нет (ADR
+    // 0008), эта — исключение по тикету #14. Правило «когда молчать» общее.
+    this.addCommand({
+      id: 'new-task',
+      name: 'Создать задачу',
+      hotkeys: [{ modifiers: ['Alt'], key: 'N' }],
+      checkCallback: (checking: boolean) => {
+        if (!isTaskcontextViewActive(this.app) || isEditableTarget(document.activeElement))
+          return false
+
+        if (!checking)
+          this.navigator?.openNewTask()
+        return true
+      },
+    })
+
     // Один слушатель хоткеев на плагин (§3.5): контекст — активный вид.
     this.registerDomEvent(window, 'keydown', createHotkeyListener({
       navigator: this.navigator,
       activeViewType: () => activeViewType(this.app),
     }))
 
-    // Вид задачи (ADR 0011): файловый вид, один на файл; состояние вида —
-    // путь файла, раскладка Obsidian восстанавливает вкладки перезапуском.
+    // Виды (ADR 0011): задача — файловый вид, один на файл; сводка — один
+    // на окно, состояние первого открытия несёт вкладку статуса.
     this.registerView(VIEW_TYPE_TASK, leaf => new TaskView(leaf, this))
+    this.registerView(VIEW_TYPE_SUMMARY, leaf => new SummaryView(leaf, this))
+  }
+
+  /** Вид сводки сообщил об открытии: он кандидат на окно новой задачи. */
+  registerSummaryView(view: SummaryView): void {
+    this.summaryViews.add(view)
+  }
+
+  /** Вид сводки закрыт: из кандидатов он выходит. */
+  unregisterSummaryView(view: SummaryView): void {
+    this.summaryViews.delete(view)
+  }
+
+  /**
+   * Окно новой задачи (§2.5): в смонтированной сводке — сразу в ней, иначе
+   * сводка открывается первой (одна вкладка на окно), и окно приходит в её
+   * `onOpen` — запрос переживает асинхронное создание вкладки.
+   */
+  openNewTask(): void {
+    const active = this.app.workspace.activeLeaf
+    for (const view of this.summaryViews) {
+      if (view.leaf === active) {
+        view.requestNewTask()
+        return
+      }
+    }
+
+    this.pendingNewTask = true
+    this.navigator?.openSummary()
+  }
+
+  /** Снимает запрос окна новой задачи; true — запрос был и исполнен сейчас. */
+  consumePendingNewTask(): boolean {
+    const pending = this.pendingNewTask
+    this.pendingNewTask = false
+    return pending
   }
 
   /**
@@ -123,5 +185,7 @@ export default class TaskContextPlugin extends Plugin {
     this.interceptor = null
     this.gateway?.dispose()
     this.gateway = null
+    this.summaryViews.clear()
+    this.pendingNewTask = false
   }
 }
