@@ -9,7 +9,8 @@ import { isTaskcontextViewActive } from './workspace'
 /**
  * Команды Obsidian вместо своей командной строки (решение 1, ADR 0008):
  * «Открыть сводку», «Открыть граф связей», «Открыть как задачу», «Создать
- * задачу». Клавиш по умолчанию нет — сочетания §3.5 пользователь назначает
+ * задачу», «Показать на графе» (ADR 0013). Клавиш по умолчанию нет —
+ * сочетания §3.5 пользователь назначает
  * командам в настройках Obsidian. Команды с `checkCallback` действуют по
  * правилу §3.5 «когда молчать»: фокус не в редактируемом поле; переходы
  * между экранами TaskContext — только оттуда. Граница `app.commands` —
@@ -24,6 +25,8 @@ export interface NavigationCommandDeps {
   activeElement: () => EventTarget | null
   /** Окно новой задачи: плагин решает, в какой сводке его открыть (§2.5). */
   openNewTask: () => void
+  /** id задачи по пути файла: граф открывается по id, путь даёт шлюз (ADR 0009). */
+  taskIdForPath: (path: string) => string | null
 }
 
 /** Команда плагина: id, подпись и правило «когда молчать» — один источник для палитры, профиля и тестов. */
@@ -90,6 +93,21 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
       readyForViewCommand(app, deps)
         ? () => deps.openNewTask()
         : null,
+  },
+  {
+    id: 'show-on-graph',
+    name: 'Показать на графе',
+    resolve: (app, deps) => {
+      const file = resolveTaskFile(app)
+      if (file === null || isEditableTarget(deps.activeElement()))
+        return null
+
+      return () => {
+        const id = deps.taskIdForPath(file.path)
+        if (id !== null)
+          deps.navigator.openLocalGraph(id)
+      }
+    },
   },
 ]
 

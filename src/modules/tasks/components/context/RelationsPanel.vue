@@ -2,7 +2,7 @@
 import type { Ref } from 'vue'
 import type { RelationNavigator } from '../../composables/relation-form'
 import type { Task, TaskCard } from '@/model'
-import { PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
+import { PhGraph, PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
 import { computed, nextTick, ref } from 'vue'
 import { STATUS_BY_VALUE, STATUS_TABS } from '@/modules/summary/statuses'
 import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
@@ -14,6 +14,7 @@ import { createRelationForm } from '../../composables/relation-form'
 import {
   describeRelation,
   directionLabel,
+  epicJumpTarget,
   isRelationMissing,
   RELATION_TYPE_LABELS,
   relationDeleteLabel,
@@ -33,7 +34,11 @@ import { useRelationsDeps } from '../../composables/relations-deps'
  * без DOM. Отказ создания — сообщением под формой; удаление — тостом с
  * отменой; клик по соседу открывает его задачу через навигатор (тикет
  * #11). Список обновляется подпиской шлюза, поэтому компонент только
- * читает пришедший документ. Встраивание пятой вкладкой — тикет #13.
+ * читает пришедший документ. Верхняя строка несёт иконную кнопку «На
+ * графе» — локальный граф с центром на этой задаче (ADR 0013), видна и у
+ * задачи без связей; на карточке «Входит в эпик» рядом с корзиной иконка
+ * перехода к эпику — тот же граф с центром на файле эпика. Встраивание
+ * пятой вкладкой — тикет #13.
  */
 const props = defineProps<{
   /** Документ задачи: связи читаются из него, текущая задача — цель исключается. */
@@ -78,6 +83,7 @@ const relationViews = computed(() => relations.value.map((relation) => {
     relation,
     view,
     title: relationNeighbourTitle(relation),
+    jump: epicJumpTarget(relation, props.task.id),
     missing: isRelationMissing(relation),
     meta: other === null ? '' : [other.category, STATUS_BY_VALUE[other.status].meta].filter(Boolean).join(' · '),
     dot: other === null ? 'bg-fg-3' : STATUS_BY_VALUE[other.status].dot,
@@ -184,6 +190,25 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
       <div
         class="flex flex-col gap-3"
       >
+        <!-- «На графе» (ADR 0013): локальный граф с центром на этой задаче;
+             видна всегда при открытой вкладке — у задачи без связей граф
+             показывает одиночный узел и связи из тела заметки. -->
+        <div
+          class="flex items-center justify-end"
+        >
+          <button
+            type="button"
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
+            aria-label="На графе"
+            data-testid="relations-show-on-graph"
+            @click="nav.openLocalGraph(props.task.id)"
+          >
+            <PhGraph
+              :size="16"
+            />
+          </button>
+        </div>
+
         <!-- Форма: цель, тип, роль-направление; ошибка — под формой. -->
         <form
           class="flex flex-col gap-2.5 border-b border-border pb-3"
@@ -409,17 +434,34 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
               >{{ row.meta }}</span>
             </div>
 
-            <button
-              :ref="(element) => { deleteButtons[row.relation.id] = element as HTMLButtonElement | null }"
-              type="button"
-              class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
-              :aria-label="row.ariaLabel"
-              @click="remove(row.relation)"
+            <div
+              class="flex shrink-0 items-center"
             >
-              <PhTrash
-                :size="16"
-              />
-            </button>
+              <button
+                v-if="row.jump !== null"
+                type="button"
+                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
+                :aria-label="`Эпик «${row.title}» на графе`"
+                :data-testid="`relations-epic-graph-${row.relation.id}`"
+                @click="nav.openLocalGraph(row.jump)"
+              >
+                <PhGraph
+                  :size="16"
+                />
+              </button>
+
+              <button
+                :ref="(element) => { deleteButtons[row.relation.id] = element as HTMLButtonElement | null }"
+                type="button"
+                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
+                :aria-label="row.ariaLabel"
+                @click="remove(row.relation)"
+              >
+                <PhTrash
+                  :size="16"
+                />
+              </button>
+            </div>
           </li>
         </ul>
       </div>

@@ -7,9 +7,10 @@ import { realTimerClock } from '@/shared/lib/clock'
 import Button from '@/shared/ui/button/Button.vue'
 import { Skeleton } from '@/shared/ui/skeleton'
 import { cardNumber } from '../card-number'
-import { BrokenTasks, EmptyState, ProfilePopover, SortSwitch, StatusTabs, SummaryFilters, TaskCard as TaskCardView } from '../components'
+import { BrokenTasks, EmptyState, GraphSwitch, ProfilePopover, SortSwitch, StatusTabs, SummaryFilters, TaskCard as TaskCardView } from '../components'
 import NewTaskModal from '../components/new-task/NewTaskModal.vue'
 import { createCardTransitions } from '../composables/card-transitions'
+import { createGraphSwitch } from '../composables/graph-switch'
 import { summaryListParams } from '../composables/list-params'
 import { createReturnRestore } from '../composables/return-restore'
 import { useProfileCounts } from '../composables/use-profile'
@@ -152,6 +153,12 @@ async function restoreToCard(saved: SummaryRestore): Promise<void> {
   target?.focus({ preventScroll: true })
 }
 
+/**
+ * Переключатель «Сводка | Граф» (§2.2 п. 1, ADR 0013): «Граф» открывает
+ * глобальный граф командой Obsidian, вкладка сводки остаётся открытой.
+ */
+const graphSwitch = createGraphSwitch({ openGlobalGraph: () => host.navigator.openGlobalGraph() })
+
 /** Причина падения для блока ошибки: текст ошибки шлюза, не повтор заголовка. */
 const errorText = computed(() => error.value instanceof Error ? error.value.message : String(error.value))
 
@@ -209,8 +216,11 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
         Сводка
       </h1>
       <div
-        class="ml-auto flex items-center gap-1"
+        class="ml-auto flex items-center gap-2"
       >
+        <GraphSwitch
+          @select="graphSwitch.select($event)"
+        />
         <ProfilePopover
           :app="host.app"
           :counts="profile.counts.value"

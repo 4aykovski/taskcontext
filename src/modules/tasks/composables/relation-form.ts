@@ -19,6 +19,8 @@ import { BrokenTaskError } from '@/shared/data'
  */
 export interface RelationNavigator {
   openTask: (id: string) => void
+  /** Локальный граф с центром на задаче (ADR 0013): «На графе» и переход к эпику. */
+  openLocalGraph: (id: string) => void
 }
 
 /** Запасные тексты формы: причина не объясняется типом ошибки — показывает запасной. */

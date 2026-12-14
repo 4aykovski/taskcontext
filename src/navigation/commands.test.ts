@@ -92,6 +92,7 @@ const navigator = {
   openSummary: (...args: unknown[]) => navigatorCalls.push({ method: 'openSummary', args }),
   openTaskFile: (...args: unknown[]) => navigatorCalls.push({ method: 'openTaskFile', args }),
   openGlobalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openGlobalGraph', args }),
+  openLocalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openLocalGraph', args }),
   openNewTask: (...args: unknown[]) => navigatorCalls.push({ method: 'openNewTask', args }),
 } as unknown as TaskNavigator
 
@@ -103,6 +104,8 @@ const fakePlugin = {
 
 /** Путь файла задачи: активный файл с маркером и открытые виды. */
 const TASK_PATH = 'Задачи/Дизайн.md'
+/** id той же задачи: граф открывается по id, путь даёт шлюз. */
+const TASK_ID = '01JTEST00000000000000000001'
 
 /** Регистрирует команды с элементом-подменой вместо document.activeElement. */
 function makeCommands(activeElement: EventTarget | null = null) {
@@ -111,6 +114,7 @@ function makeCommands(activeElement: EventTarget | null = null) {
     navigator,
     activeElement: () => activeElement,
     openNewTask: () => navigatorCalls.push({ method: 'openNewTask', args: [] }),
+    taskIdForPath: path => (path === TASK_PATH ? TASK_ID : null),
   })
   const byId = new Map(registered.map(command => [command.id, command]))
   return {
@@ -118,6 +122,7 @@ function makeCommands(activeElement: EventTarget | null = null) {
     openGraph: byId.get('open-graph')!,
     openTask: byId.get('open-task')!,
     newTask: byId.get('new-task')!,
+    showOnGraph: byId.get('show-on-graph')!,
   }
 }
 
@@ -150,11 +155,11 @@ describe('Команды Obsidian', () => {
     }
   })
 
-  it('четыре команды с русскими подписями: сводка, граф, как задачу, новая задача', () => {
+  it('пять команд с русскими подписями: сводка, граф, как задачу, новая задача, на графе', () => {
     makeCommands()
 
-    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task'])
-    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу'])
+    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task', 'show-on-graph'])
+    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу', 'Показать на графе'])
   })
 
   it('open-summary: действует на виде задачи и на сводке, не в редактируемом поле', () => {
@@ -182,6 +187,40 @@ describe('Команды Obsidian', () => {
     expect(commands.openSummary.checkCallback!(true)).toBe(false)
     expect(commands.openTask.checkCallback!(true)).toBe(false)
     expect(commands.openGraph.checkCallback!(true)).toBe(false)
+    expect(commands.showOnGraph.checkCallback!(true)).toBe(false)
+    expect(navigatorCalls).toEqual([])
+  })
+
+  it('show-on-graph: активный файл задачи открывает локальный граф с центром на ней', () => {
+    noteFile(TASK_PATH, true)
+    const { showOnGraph } = makeCommands()
+    setActive('markdown', TASK_PATH)
+
+    expect(showOnGraph.checkCallback!(true)).toBe(true)
+    expect(navigatorCalls).toEqual([])
+
+    expect(showOnGraph.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openLocalGraph', args: [TASK_ID] }])
+  })
+
+  it('show-on-graph: без активного файла задачи берёт файл открытого вида задачи', () => {
+    noteFile(TASK_PATH, true)
+    const { showOnGraph } = makeCommands()
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, TASK_PATH)
+    workspace.leaves.push(taskLeaf)
+    setActive('markdown', 'Заметки/Обычная.md')
+
+    expect(showOnGraph.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openLocalGraph', args: [TASK_ID] }])
+  })
+
+  it('show-on-graph: обычная заметка без открытых видов задачи — не действует', () => {
+    noteFile('Заметки/Обычная.md', false)
+    const { showOnGraph } = makeCommands()
+    setActive('markdown', 'Заметки/Обычная.md')
+
+    expect(showOnGraph.checkCallback!(true)).toBe(false)
+    expect(showOnGraph.checkCallback!(false)).toBe(false)
     expect(navigatorCalls).toEqual([])
   })
 

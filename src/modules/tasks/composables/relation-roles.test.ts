@@ -4,6 +4,7 @@ import {
   currentRole,
   describeRelation,
   directionLabel,
+  epicJumpTarget,
   isEpicTask,
   isRelationMissing,
   relationCount,
@@ -169,5 +170,32 @@ describe('связь с пропавшим соседом', () => {
 
   it('роль читается и без карточки соседа', () => {
     expect(describeRelation(missing, CURRENT_ID).label).toBe('Эта задача — эпик для')
+  })
+})
+
+describe('epicJumpTarget: переход к эпику на графе (ADR 0013)', () => {
+  it('роль подзадачи с живым соседом даёт id эпика', () => {
+    const subtask = relationFixture({ from_id: OTHER_ID, to_id: CURRENT_ID })
+
+    expect(epicJumpTarget(subtask, CURRENT_ID)).toBe(OTHER_ID)
+  })
+
+  it('роль эпика иконки не даёт — соседняя страница ведёт сама', () => {
+    expect(epicJumpTarget(relationFixture(), CURRENT_ID)).toBeNull()
+    expect(epicJumpTarget(relationFixture(), OTHER_ID)).toBe(OTHER_ID)
+  })
+
+  it('у «задача удалена» иконки нет', () => {
+    const missing = relationFixture({ from_id: OTHER_ID, to_id: CURRENT_ID, other: null })
+
+    expect(epicJumpTarget(missing, CURRENT_ID)).toBeNull()
+  })
+
+  it('зависимость и «связана с» перехода не дают при любом направлении', () => {
+    const blocks = relationFixture({ type: 'blocks', from_id: OTHER_ID, to_id: CURRENT_ID })
+    const relates = relationFixture({ type: 'relates', from_id: OTHER_ID, to_id: CURRENT_ID })
+
+    expect(epicJumpTarget(blocks, CURRENT_ID)).toBeNull()
+    expect(epicJumpTarget(relates, CURRENT_ID)).toBeNull()
   })
 })

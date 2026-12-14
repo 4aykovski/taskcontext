@@ -422,11 +422,11 @@ describe('Проводка навигации (ADR 0011)', () => {
     expect(workspaceLeaves).toHaveLength(0)
   })
 
-  it('onload регистрирует четыре команды с русскими подписями и checkCallback', async () => {
+  it('onload регистрирует пять команд с русскими подписями и checkCallback', async () => {
     await loadPlugin()
 
-    expect(addedCommands.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task'])
-    expect(addedCommands.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу'])
+    expect(addedCommands.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task', 'show-on-graph'])
+    expect(addedCommands.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу', 'Показать на графе'])
     expect(addedCommands.every(command => typeof command.checkCallback === 'function')).toBe(true)
   })
 

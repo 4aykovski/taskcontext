@@ -91,6 +91,7 @@ export default class TaskContextPlugin extends Plugin {
       navigator: this.navigator,
       activeElement: () => document.activeElement,
       openNewTask: () => this.openNewTask(),
+      taskIdForPath: path => gateway.taskIdForPath(path),
     })
 
     // Точки входа ADR 0011: иконка в ленте открывает сводку, контекстное

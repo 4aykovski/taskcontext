@@ -136,6 +136,7 @@ export class TaskView extends TextFileView {
           gateway: host.gateway,
           navigator: {
             openTask: (id: string) => host.navigator.openTask(id),
+            openLocalGraph: (id: string) => host.navigator.openLocalGraph(id),
           },
         })
       },

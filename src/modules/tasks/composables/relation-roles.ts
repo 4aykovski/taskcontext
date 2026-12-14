@@ -107,6 +107,19 @@ export function isEpicTask(task: Pick<Task, 'id' | 'relations'>): boolean {
 }
 
 /**
+ * Цель иконки «переход к эпику» (ADR 0013): только ребро с ролью подзадачи
+ * («Входит в эпик») и живым соседом — его id для локального графа с центром
+ * на эпике. У роли эпика, у «задача удалена» и у остальных типов связи
+ * иконки нет — null.
+ */
+export function epicJumpTarget(relation: TaskRelation, currentId: string): string | null {
+  if (currentRole(relation.type, relation.from_id === currentId) !== 'subtask')
+    return null
+
+  return relation.other?.id ?? null
+}
+
+/**
  * Сосед на другой стороне связи: файл пропал, не задача, нарушен или id
  * продублирован — карточки нет (ADR 0010), показ «задача удалена».
  */
