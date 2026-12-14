@@ -11,6 +11,8 @@ const eventRefs: unknown[] = []
 const addedCommands: Array<{ id: string, name: string, checkCallback?: (checking: boolean) => boolean }> = []
 /** DOM-события, зарегистрированные через registerDomEvent плагина. */
 const domEvents: Array<{ el: unknown, type: string, handler: (event: unknown) => void }> = []
+/** Фабрики видов, зарегистрированные через registerView плагина. */
+const registeredViews = new Map<string, (leaf: never) => unknown>()
 
 /** Заметки vault: путь → файл; кэш метаданных: путь → свойства. */
 const vaultFiles = new Map<string, unknown>()
@@ -137,10 +139,34 @@ mock.module('obsidian', () => ({
     registerDomEvent(el: unknown, type: string, handler: (event: unknown) => void): void {
       domEvents.push({ el, type, handler })
     }
+
+    registerView(type: string, viewCreator: (leaf: never) => unknown): void {
+      registeredViews.set(type, viewCreator)
+    }
   },
   PluginSettingTab: class {},
   Setting: class {},
   TFile: MockTFile,
+  // Вид задачи — наследник TextFileView: каркас базового класса — только
+  // лист и сырой текст, настоящую обвязку Obsidian проверяет человек.
+  TextFileView: class MockTextFileView {
+    leaf: unknown
+    data = ''
+
+    constructor(leaf: unknown) {
+      this.leaf = leaf
+    }
+
+    addAction(): unknown {
+      return null
+    }
+
+    getState(): Record<string, unknown> {
+      return {}
+    }
+
+    async setState(): Promise<void> {}
+  },
   // Команды навигации проверяют файловый вид через instanceof FileView.
   FileView: class MockFileView {
     file: unknown = null
@@ -178,6 +204,7 @@ beforeEach(() => {
   eventRefs.length = 0
   addedCommands.length = 0
   domEvents.length = 0
+  registeredViews.clear()
   vaultFiles.clear()
   fileCaches.clear()
   workspaceLeaves.length = 0
@@ -342,5 +369,43 @@ describe('Проводка навигации (ADR 0011)', () => {
     await leaf.setViewState({ type: 'markdown', state: { file: 'Задачи/Дизайн.md' } })
 
     expect(leaf.viewStates[0]).toEqual({ type: 'markdown', state: { file: 'Задачи/Дизайн.md' } })
+  })
+})
+
+describe('Проводка вида задачи (ADR 0011, тикет 3.1)', () => {
+  it('onload регистрирует вид задачи своего типа', async () => {
+    await loadPlugin()
+
+    expect([...registeredViews.keys()]).toEqual([VIEW_TYPE_TASK])
+    expect(typeof registeredViews.get(VIEW_TYPE_TASK)).toBe('function')
+  })
+
+  it('фабрика вида строит вид, привязанный к файлу и шлюзу', async () => {
+    await loadPlugin()
+    const leaf = new FakeLeaf('empty')
+
+    const view = registeredViews.get(VIEW_TYPE_TASK)!(leaf as never) as {
+      getViewType: () => string
+      getIcon: () => string
+      getState: () => Record<string, unknown>
+      model: { displayTitle: () => string, filePath: { value: string } }
+    }
+
+    expect(view.getViewType()).toBe(VIEW_TYPE_TASK)
+    expect(view.getIcon()).toBe('square-kanban')
+
+    // Путь файла приходит состоянием вида и возвращается раскладке:
+    // без файла состояния нет, с файлом — getState несёт его.
+    expect(view.getState().file).toBeUndefined()
+    view.model.filePath.value = 'Задачи/Дизайн.md'
+    expect(view.getState()).toEqual({ file: 'Задачи/Дизайн.md' })
+  })
+
+  it('у шлюза есть поиски пути: фабрика вида опирается на них', async () => {
+    const loaded = await loadPlugin()
+
+    expect(typeof loaded.gateway!.taskPath).toBe('function')
+    expect(typeof loaded.gateway!.taskIdForPath).toBe('function')
+    expect(loaded.gateway!.taskIdForPath('Нет такой.md')).toBeNull()
   })
 })

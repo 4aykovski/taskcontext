@@ -6,6 +6,7 @@ import { formatTimestamp } from '@/file'
 import { createTaskGateway } from '@/shared/data'
 import { createObsidianTaskStorage } from '@/shared/data/obsidian-storage'
 import { createUlidGenerator } from '@/shared/data/ulid'
+import { TaskView } from '@/views/task-view'
 import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { createHotkeyListener } from './hotkeys/listener'
 import { registerNavigationCommands } from './navigation/commands'
@@ -85,6 +86,10 @@ export default class TaskContextPlugin extends Plugin {
       navigator: this.navigator,
       activeViewType: () => activeViewType(this.app),
     }))
+
+    // Вид задачи (ADR 0011): файловый вид, один на файл; состояние вида —
+    // путь файла, раскладка Obsidian восстанавливает вкладки перезапуском.
+    this.registerView(VIEW_TYPE_TASK, leaf => new TaskView(leaf, this))
   }
 
   /**

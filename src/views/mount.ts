@@ -1,0 +1,74 @@
+import type { Component, Ref, App as VueApp } from 'vue'
+import { createApp, defineComponent, h, provide } from 'vue'
+import { ROOT_CLASS } from '@/root'
+import { Toast } from '@/shared/ui/toast'
+import { createPortalHost, PORTAL_TARGET_KEY } from './portal'
+import { WIDE_LAYOUT_KEY } from './wide-layout'
+
+/**
+ * Монтирование Vue в вид (C6, решение спайка #3): корневой компонент без
+ * роутера — раскладка контента без верхней панели «Поиск и команды» (в
+ * Obsidian её заменяют команды и перехват открытия, ADR 0011), регион
+ * тостов приложения. Экран вида — страница задачи (#13) или сводка (#14).
+ * Порталы reka-ui уходят в контейнер вида (`./portal`), порог широкой
+ * раскладки приходит снаружи — его меряет вид по своему контейнеру
+ * (`./wide-layout`).
+ */
+
+/** Опции монтирования: экран вида и реактивная ширина раскладки. */
+export interface ViewScreenOptions {
+  /** Экран вида: компонент страницы. */
+  screen: Component
+  /** Широкая раскладка: вид меряет свой контейнер и передаёт сюда. */
+  wide: Readonly<Ref<boolean>>
+  /** Дополнительный контекст вида (например, страница задачи — свой host). */
+  extend?: (app: VueApp) => void
+}
+
+/** Смонтированный каркас вида: приложение и снятие. */
+export interface ViewMount {
+  app: VueApp
+  destroy: () => void
+}
+
+/**
+ * Монтирует каркас вида в контейнер. Контейнеру достаётся ROOT_CLASS (ADR
+ * 0012: на нём токены темы и граница области стилей); фон вида — фон
+ * Obsidian, каркас описывает только раскладку контента: max-width 1200px,
+ * поля 24px (дизайн §2.1).
+ */
+export function mountViewScreen(container: HTMLElement, options: ViewScreenOptions): ViewMount {
+  container.classList.add(ROOT_CLASS)
+
+  const portal = createPortalHost(container)
+
+  const RootView = defineComponent({
+    name: 'TaskContextViewRoot',
+    setup() {
+      provide(PORTAL_TARGET_KEY, portal.selector)
+      provide(WIDE_LAYOUT_KEY, options.wide)
+
+      return () => [
+        h(
+          'main',
+          { class: 'mx-auto w-full max-w-[1200px] px-4 pt-4 pb-4 md:px-6 md:pt-6 md:pb-6' },
+          h(options.screen),
+        ),
+        // Тосты — уровень приложения (дизайн §3.3): регион один на вид.
+        h(Toast),
+      ]
+    },
+  })
+
+  const app = createApp(RootView)
+  options.extend?.(app)
+  app.mount(container)
+
+  return {
+    app,
+    destroy: () => {
+      app.unmount()
+      portal.element.remove()
+    },
+  }
+}
