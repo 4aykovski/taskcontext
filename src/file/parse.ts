@@ -1,8 +1,23 @@
 import type { PluginKey } from './frontmatter'
 import type { FileProblemKey } from './texts'
 import type { BilingualText, Task, TaskStatus } from '@/model'
-import { deadlineRule } from '@/model'
 import {
+  categoryRule,
+  deadlineRule,
+  focusRule,
+  linkTitleRule,
+  linkURLRule,
+  noteTextRule,
+  planItemTextRule,
+  questionTextRule,
+  stepDescriptionRule,
+  stepTitleRule,
+  tagProblem,
+  titleRule,
+} from '@/model'
+import {
+  headingName,
+  indexKeyLines,
   MARKER_KEY,
   MARKER_VALUE,
   parseFrontmatterKeyLine,
@@ -21,6 +36,7 @@ import { isValidTimestamp } from './timestamps'
  */
 export type FileProblemPlace
   = | { kind: 'key', key: string }
+    | { kind: 'section', section: SectionName }
     | { kind: 'line', section: string, line: number }
 
 /** Одна структурная проблема файла: место и двуязычный текст. */
@@ -79,6 +95,12 @@ export function parseTaskFile(source: string, path: string): ParsedTaskFile {
   const rawBody = readBody(body, add, firstLineNumber)
   const task = props.taskId === null ? null : assembleTask(props, rawBody, title, props.taskId)
 
+  // Правила полей модели применяются к собранному документу (ADR 0014).
+  // У сломанного файла перечень структурных проблем уже полон, а значения
+  // могли не дочитаться — правила проверяются только у целого файла.
+  if (task !== null && problems.length === 0)
+    checkFieldRules(title, props, rawBody, (place, text) => problems.push({ place, text }))
+
   if (problems.length > 0 || task === null)
     return { broken: true, title, id: props.id, problems }
   return { broken: false, task }
@@ -105,15 +127,7 @@ function readProperties(
   front: string[],
   add: (key: FileProblemKey, place: FileProblemPlace) => void,
 ): TaskProperties {
-  const keyLines = new Map<string, number[]>()
-  for (let i = 0; i < front.length; i++) {
-    const parsed = parseFrontmatterKeyLine(front[i]!)
-    if (parsed !== null) {
-      const indices = keyLines.get(parsed.key) ?? []
-      indices.push(i)
-      keyLines.set(parsed.key, indices)
-    }
-  }
+  const keyLines = indexKeyLines(front)
 
   const scalar = (key: PluginKey) => {
     const indices = keyLines.get(key)
@@ -273,24 +287,12 @@ interface RawItem {
   inner: string
   line: number
   cont: string[]
+  /** У пункта с чекбоксом — отмечен ли он; у остальных пунктов не задан. */
+  done?: boolean
 }
 
-/** Имя заголовка `#`–`######`; null — строка не заголовок. */
-function headingName(line: string): string | null {
-  let hashes = 0
-  while (hashes < 6 && line[hashes] === '#')
-    hashes++
-  if (hashes === 0 || (line[hashes] !== ' ' && line[hashes] !== '\t'))
-    return null
-  let start = hashes + 1
-  while (line[start] === ' ' || line[start] === '\t')
-    start++
-  const name = line.slice(start).trimEnd()
-  return name === '' ? null : name
-}
-
-/** Класс строки раздела: пункт списка с содержимым, чужой пункт списка или обычная строка. */
-type LineClass = { inner: string } | 'bad' | null
+/** Класс строки раздела: пункт списка с содержимым (у шага — чекбокс), чужой пункт списка или обычная строка. */
+type LineClass = { inner: string, done?: boolean } | 'bad' | null
 
 /** Разделы тела по порядку файла; чужие разделы не попадают. */
 function readBody(
@@ -303,9 +305,20 @@ function readBody(
   for (let i = 0; i < body.length; i++) {
     const line = body[i]!
     const name = headingName(line)
-    if (name !== null && (SECTION_NAMES as readonly string[]).includes(name)) {
-      current = { name: name as SectionName, content: [] }
-      sections.set(name as SectionName, current.content)
+    if (name !== null) {
+      // Раздел закрывается любым заголовком: чужой заголовок начинает чужой
+      // раздел, а не продолжает строки текущего (иначе при записи тот же
+      // текст записался бы второй раз — как чужой раздел).
+      if ((SECTION_NAMES as readonly string[]).includes(name)) {
+        const section = name as SectionName
+        if (sections.has(section))
+          add('section_repeated', { kind: 'section', section })
+        current = { name: section, content: [] }
+        sections.set(section, current.content)
+      }
+      else {
+        current = null
+      }
       continue
     }
     current?.content.push({ text: line, line: firstLineNumber + i })
@@ -422,7 +435,7 @@ function collectItems(
   for (const line of content) {
     const cls = classify(line.text)
     if (cls !== null && cls !== 'bad') {
-      current = { inner: cls.inner, line: line.line, cont: [] }
+      current = { inner: cls.inner, done: cls.done, line: line.line, cont: [] }
       items.push(current)
       descriptionOpen = true
       continue
@@ -477,6 +490,8 @@ interface RawStep extends RawChild {
   description: string
   started_at: string | null
   completed_at: string | null
+  /** Отметка чекбоксом в файле, независимо от времени завершения. */
+  checkbox_done: boolean
 }
 
 function readSteps(
@@ -486,7 +501,7 @@ function readSteps(
   const { items, badLines } = collectItems(content, (text) => {
     const match = /^- \[([x ])\] (.*)$/i.exec(text)
     if (match !== null)
-      return { inner: match[2]! }
+      return { inner: match[2]!, done: match[1]!.toLowerCase() === 'x' }
     return /^-\s/.test(text) ? 'bad' : null
   })
   for (const line of badLines)
@@ -495,6 +510,13 @@ function readSteps(
   return items.map((item) => {
     const { body, comment } = splitChildLine(item.inner)
     const { tokens, id } = parseChildComment('Steps', item.line, comment, ['s'], add)
+    const completedAt = timeValue(tokens, 'c')
+    // Чекбокс — та же отметка, что и время завершения, в двух формах:
+    // расхождение поймано на чтении, чтобы запись его не «тихо» меняла.
+    // У нечитаемого комментария времена неизвестны — одного перечня проблем
+    // комментария достаточно, чекбокс сверху был бы шумом.
+    if (id !== null && (item.done === true) !== (completedAt !== null))
+      add('step_checkbox', { kind: 'line', section: 'Steps', line: item.line })
     return {
       section: 'Steps',
       line: item.line,
@@ -502,7 +524,8 @@ function readSteps(
       title: body.trim(),
       description: continuationText(item.cont),
       started_at: timeValue(tokens, 's'),
-      completed_at: timeValue(tokens, 'c'),
+      completed_at: completedAt,
+      checkbox_done: item.done === true,
     }
   })
 }
@@ -597,7 +620,7 @@ function readQuestions(
   const { items, badLines } = collectItems(content, (text) => {
     const match = /^- \[([x ])\] (.*)$/i.exec(text)
     if (match !== null)
-      return { inner: match[2]! }
+      return { inner: match[2]!, done: match[1]!.toLowerCase() === 'x' }
     return /^-\s/.test(text) ? 'bad' : null
   })
   for (const line of badLines)
@@ -606,13 +629,18 @@ function readQuestions(
   return items.map((item) => {
     const { body, comment } = splitChildLine(item.inner)
     const { tokens, id } = parseChildComment('Questions', item.line, comment, ['c'], add)
+    const resolvedAt = timeValue(tokens, 'r')
+    // У вопроса чекбокс — та же отметка, что и время решения: расхождение —
+    // нарушение; у нечитаемого комментария достаточно его перечня проблем.
+    if (id !== null && (item.done === true) !== (resolvedAt !== null))
+      add('question_checkbox', { kind: 'line', section: 'Questions', line: item.line })
     return {
       section: 'Questions',
       line: item.line,
       id,
       text: body.trim(),
       created_at: timeValue(tokens, 'c'),
-      resolved_at: timeValue(tokens, 'r'),
+      resolved_at: resolvedAt,
     }
   })
 }
@@ -636,14 +664,16 @@ function checkChildIds(
   }
 }
 
-/** Каноническая цепочка (ADR 0009): выполненные подряд сверху, не более одного открытого — последним. */
+/** Каноническая цепочка (ADR 0009): выполненные подряд сверху, не более одного незавершённого — последним. */
 function checkChain(
   steps: RawStep[],
   add: (key: FileProblemKey, place: FileProblemPlace) => void,
 ): void {
   // У ребёнка с нечитаемым комментарием неизвестно время завершения —
-  // вердикт цепочки был бы шумом сверху уже перечисленных нарушений.
-  if (steps.some(step => step.id === null))
+  // вердикт цепочки был бы шумом сверху уже перечисленных нарушений. То же
+  // у шага, чей чекбокс расходится со временем завершения: выполнен шаг или
+  // нет, из файла не понять.
+  if (steps.some(step => step.id === null || step.checkbox_done !== (step.completed_at !== null)))
     return
 
   let openSeen = false
@@ -668,6 +698,49 @@ interface RawTaskBody {
   notes: RawNote[]
   links: RawLink[]
   questions: RawQuestion[]
+}
+
+// ——— правила полей ———
+
+/**
+ * Правила полей модели (`@/model`) поверх прочитанного документа (ADR 0014):
+ * нарушение у поля документа получает место-ключ, у ребёнка — его строку в
+ * разделе. Дедлайн уже проверен при чтении ключей (`deadlineRule`) — здесь
+ * он не повторяется.
+ */
+function checkFieldRules(
+  title: string,
+  props: TaskProperties,
+  body: RawTaskBody,
+  addRule: (place: FileProblemPlace, text: BilingualText) => void,
+): void {
+  const addIf = (place: FileProblemPlace, text: BilingualText | null): void => {
+    if (text !== null)
+      addRule(place, text)
+  }
+
+  addIf({ kind: 'key', key: 'title' }, titleRule(title))
+  addIf({ kind: 'key', key: 'focus' }, focusRule(body.focus))
+  if (props.category !== null)
+    addIf({ kind: 'key', key: 'category' }, categoryRule(props.category))
+  addIf({ kind: 'key', key: 'tags' }, tagProblem(props.tags))
+
+  for (const step of body.steps) {
+    const place: FileProblemPlace = { kind: 'line', section: 'Steps', line: step.line }
+    addIf(place, stepTitleRule(step.title))
+    addIf(place, stepDescriptionRule(step.description))
+  }
+  for (const item of body.plan)
+    addIf({ kind: 'line', section: 'Plan', line: item.line }, planItemTextRule(item.text))
+  for (const note of body.notes)
+    addIf({ kind: 'line', section: 'Notes', line: note.line }, noteTextRule(note.text))
+  for (const link of body.links) {
+    const place: FileProblemPlace = { kind: 'line', section: 'Links', line: link.line }
+    addIf(place, linkURLRule(link.url))
+    addIf(place, linkTitleRule(link.title))
+  }
+  for (const question of body.questions)
+    addIf({ kind: 'line', section: 'Questions', line: question.line }, questionTextRule(question.text))
 }
 
 /** Собирает документ: производные величины считаются, файл их не хранит. */

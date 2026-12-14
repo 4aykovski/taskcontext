@@ -2,6 +2,7 @@ import type { FileProblemPlace, ParsedTaskFile } from './parse'
 import type { Task } from '@/model'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
+import { FIELD_RULE_TEXTS } from '@/model'
 import { parseTaskFile } from './parse'
 import { FILE_PROBLEM_TEXTS } from './texts'
 
@@ -54,6 +55,16 @@ function expectProblems(result: ParsedTaskFile, expected: Array<{ place: FilePro
     return
   expect(result.problems).toEqual(
     expected.map(item => ({ place: item.place, text: FILE_PROBLEM_TEXTS[item.key] })),
+  )
+}
+
+/** Сверяет перечень проблем, где тексты — нарушенные правила полей модели (ADR 0014). */
+function expectRuleProblems(result: ParsedTaskFile, expected: Array<{ place: FileProblemPlace, rule: keyof typeof FIELD_RULE_TEXTS }>): void {
+  expect(result.broken).toBe(true)
+  if (!result.broken)
+    return
+  expect(result.problems).toEqual(
+    expected.map(item => ({ place: item.place, text: FIELD_RULE_TEXTS[item.rule] })),
   )
 }
 
@@ -420,6 +431,66 @@ describe('parseTaskFile — нарушения структуры', () => {
       { place: { kind: 'key', key: 'deadline' }, key: 'deadline_invalid' },
     ])
   })
+
+  it('раздел плагина повторяется: нарушение с местом-разделом', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '## Plan',
+      '## Steps\n\n- [ ] Ещё шаг <!-- id:01JHF3K5ZQ8WV0N7M2X4C9D9AA s:2026-12-12T09:00Z -->\n\n## Plan',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectProblems(result, [
+      { place: { kind: 'section', section: 'Steps' }, key: 'section_repeated' },
+    ])
+  })
+
+  it('чекбокс [x] у шага без времени завершения: нарушение', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [x] Собрал референсы палетр <!--',
+      '- [x] Собрал референсы палетр <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BR00 s:2026-12-08T10:12Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectProblems(result, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(source, '- [x] Собрал референсы палетр') }, key: 'step_checkbox' },
+    ])
+  })
+
+  it('чекбокс [ ] у шага со временем завершения: нарушение', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Описать поведение ↑↓ между группами <!--',
+      '- [ ] Описать поведение ↑↓ между группами <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BS00 s:2026-12-11T09:00Z c:2026-12-12T10:00Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectProblems(result, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(source, '- [ ] Описать поведение') }, key: 'step_checkbox' },
+    ])
+  })
+
+  it('чекбокс [x] у вопроса без времени решения: нарушение', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [x] Нужен ли поиск по тексту заметок? <!--',
+      '- [x] Нужен ли поиск по тексту заметок? <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BX00 c:2026-12-10Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectProblems(result, [
+      { place: { kind: 'line', section: 'Questions', line: lineOf(source, '- [x] Нужен ли поиск') }, key: 'question_checkbox' },
+    ])
+  })
+
+  it('чекбокс [ ] у вопроса со временем решения: нарушение', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Что показывать при пустом вводе? <!--',
+      '- [ ] Что показывать при пустом вводе? <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BW00 c:2026-12-10Z r:2026-12-12Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectProblems(result, [
+      { place: { kind: 'line', section: 'Questions', line: lineOf(source, '- [ ] Что показывать') }, key: 'question_checkbox' },
+    ])
+  })
 })
 
 describe('parseTaskFile — устойчивость к чужому', () => {
@@ -431,6 +502,19 @@ describe('parseTaskFile — устойчивость к чужому', () => {
     )
     const result = parseTaskFile(source, 'Задача.md')
     expect(result.broken).toBe(false)
+  })
+
+  it('чужой заголовок закрывает раздел: его строки не читаются как фокус', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '## Steps',
+      '### Детали\n\nПосторонний текст под чужим заголовком.\n\n## Steps',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expect(result.broken).toBe(false)
+    if (!result.broken) {
+      expect(result.task.focus).toBe('Пользователь открывает строку по Ctrl+K и находит задачу или команду.')
+    }
   })
 
   it('файл после редактора Obsidian: блок-список тегов и другие формы времён читаются', () => {
@@ -480,5 +564,172 @@ describe('parseTaskFile — устойчивость к чужому', () => {
     expect(result.broken).toBe(false)
     if (!result.broken)
       expect(result.task.plan).toEqual([])
+  })
+})
+describe('parseTaskFile — правила полей модели при чтении (ADR 0014)', () => {
+  it('название пусто: нарушение обязательности названия с местом-ключом', () => {
+    const result = parseTaskFile(ADR_EXAMPLE, '.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'key', key: 'title' }, rule: 'title_required' },
+    ])
+  })
+
+  it('название длиннее 200: нарушение лимита названия', () => {
+    const result = parseTaskFile(ADR_EXAMPLE, `${'К'.repeat(201)}.md`)
+    expectRuleProblems(result, [
+      { place: { kind: 'key', key: 'title' }, rule: 'title_max' },
+    ])
+  })
+
+  it('фокус длиннее 2000: нарушение лимита фокуса', () => {
+    const source = replaceLine(ADR_EXAMPLE, 'Пользователь открывает строку', 'Ф'.repeat(2001))
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'key', key: 'focus' }, rule: 'focus_max' },
+    ])
+  })
+
+  it('категория длиннее 60: нарушение лимита категории', () => {
+    const source = replaceLine(ADR_EXAMPLE, 'category: TaskContext', `category: ${'К'.repeat(61)}`)
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'key', key: 'category' }, rule: 'category_max' },
+    ])
+  })
+
+  it('тег без буквы: нарушение правила тега', () => {
+    const source = replaceLine(ADR_EXAMPLE, 'tags: [ui, a11y]', 'tags: [1984]')
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'key', key: 'tags' }, rule: 'tag_letter' },
+    ])
+  })
+
+  it('название шага длиннее 300: нарушение лимита с местом-строкой шага', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Описать поведение ↑↓ между группами <!--',
+      `- [ ] ${'Ш'.repeat(301)} <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BS00 s:2026-12-11T09:00Z -->`,
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BS00') }, rule: 'step_title_max' },
+    ])
+  })
+
+  it('название шага пусто: нарушение обязательности названия шага', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Описать поведение ↑↓ между группами <!--',
+      '- [ ]   <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BS00 s:2026-12-11T09:00Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BS00') }, rule: 'step_title_required' },
+    ])
+  })
+
+  it('описание шага длиннее 10000: нарушение лимита описания', () => {
+    const source = replaceLine(ADR_EXAMPLE, 'Сравнили линейную навигацию с палитрой команд.', `  ${'О'.repeat(10001)}`)
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Steps', line: lineOf(source, '- [ ] Описать поведение') }, rule: 'step_description_max' },
+    ])
+  })
+
+  it('текст пункта плана пуст: нарушение обязательности', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '1. Проверить с экранным диктором <!--',
+      '1.  <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BT00 -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Plan', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BT00') }, rule: 'plan_item_text_required' },
+    ])
+  })
+
+  it('текст пункта плана длиннее 500: нарушение лимита', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '1. Проверить с экранным диктором <!--',
+      `1. ${'П'.repeat(501)} <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BT00 -->`,
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Plan', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BT00') }, rule: 'plan_item_text_max' },
+    ])
+  })
+
+  it('текст заметки пуст: нарушение обязательности', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- Клавиатура на iOS не даёт фокус сразу в поле. <!--',
+      '-   <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BU00 c:2026-12-10T14:02Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Notes', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BU00') }, rule: 'note_text_required' },
+    ])
+  })
+
+  it('текст заметки длиннее 5000: нарушение лимита', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- Клавиатура на iOS не даёт фокус сразу в поле. <!--',
+      `- ${'Н'.repeat(5001)} <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BU00 c:2026-12-10T14:02Z -->`,
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Notes', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BU00') }, rule: 'note_text_max' },
+    ])
+  })
+
+  it('адрес ссылки не http/https: нарушение правила адреса', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [Command — shadcn-vue](https://www.shadcn-vue.com/) <!--',
+      '- [Command — shadcn-vue](ftp://www.shadcn-vue.com/) <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BV00 c:2026-12-09Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Links', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BV00') }, rule: 'link_url' },
+    ])
+  })
+
+  it('название ссылки длиннее 200: нарушение лимита названия ссылки', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [Command — shadcn-vue](https://www.shadcn-vue.com/) <!--',
+      `- [${'С'.repeat(201)}](https://www.shadcn-vue.com/) <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BV00 c:2026-12-09Z -->`,
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Links', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BV00') }, rule: 'link_title_max' },
+    ])
+  })
+
+  it('текст вопроса пуст: нарушение обязательности', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Что показывать при пустом вводе? <!--',
+      '- [ ]   <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BW00 c:2026-12-10Z -->',
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Questions', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BW00') }, rule: 'question_text_required' },
+    ])
+  })
+
+  it('текст вопроса длиннее 500: нарушение лимита', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '- [ ] Что показывать при пустом вводе? <!--',
+      `- [ ] ${'В'.repeat(501)} <!-- id:01JHF3K5ZQ8WV0N7M2X4C9BW00 c:2026-12-10Z -->`,
+    )
+    const result = parseTaskFile(source, 'Задача.md')
+    expectRuleProblems(result, [
+      { place: { kind: 'line', section: 'Questions', line: lineOf(source, '01JHF3K5ZQ8WV0N7M2X4C9BW00') }, rule: 'question_text_max' },
+    ])
   })
 })

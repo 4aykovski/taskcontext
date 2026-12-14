@@ -26,6 +26,9 @@ export type FileProblemKey
     | 'duplicate_child_id'
     | 'chain_done_after_open'
     | 'chain_open_not_last'
+    | 'section_repeated'
+    | 'step_checkbox'
+    | 'question_checkbox'
 
 /** Тексты структурных проблем: ключ проблемы → текст на двух языках. */
 export const FILE_PROBLEM_TEXTS: Record<FileProblemKey, BilingualText> = {
@@ -108,5 +111,17 @@ export const FILE_PROBLEM_TEXTS: Record<FileProblemKey, BilingualText> = {
   chain_open_not_last: {
     ru: 'Незавершённый шаг не последний в цепочке',
     en: 'An unfinished step is not the last one in the chain',
+  },
+  section_repeated: {
+    ru: 'Раздел плагина повторяется в файле — оставьте один',
+    en: 'A plugin section appears more than once in the file — keep one',
+  },
+  step_checkbox: {
+    ru: 'Чекбокс и время завершения в комментарии расходятся: [x] требует c:, у [ ] времени c: быть не должно',
+    en: 'The checkbox and the completion time in the comment disagree: [x] requires c:, [ ] must not have c:',
+  },
+  question_checkbox: {
+    ru: 'Чекбокс и время решения в комментарии расходятся: [x] требует r:, у [ ] времени r: быть не должно',
+    en: 'The checkbox and the resolution time in the comment disagree: [x] requires r:, [ ] must not have r:',
   },
 }

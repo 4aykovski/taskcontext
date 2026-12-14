@@ -11,15 +11,10 @@
  * `2026-12-14T09:41:00Z`.
  */
 
+import { isCalendarDate } from '@/model'
+
 /** Дата с точностью до дня или полное время: `T`-часть только с зоной `Z` или `±HH:MM`. */
 const TIMESTAMP_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:Z|(T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,9}))?)(?:Z|([+-])(\d{2}):(\d{2})))?$/
-
-/** Календарная дата по четырём числам: день в границах месяца, как `time.Parse(time.DateOnly)` в Go. */
-function isCalendarDate(year: number, month: number, day: number): boolean {
-  const date = new Date(0)
-  date.setUTCFullYear(year, month - 1, day)
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-}
 
 /** Читается ли строка как время ISO 8601 UTC: компоненты в границах, без переполнений вида 2026-02-31. */
 export function isValidTimestamp(value: string): boolean {
@@ -27,10 +22,8 @@ export function isValidTimestamp(value: string): boolean {
   if (match === null)
     return false
 
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  if (!isCalendarDate(year, month, day))
+  // День в границах месяца проверяет правило календарной даты модели.
+  if (!isCalendarDate(`${match[1]}-${match[2]}-${match[3]}`))
     return false
 
   // Дата с точностью до дня — валидное время без часов.

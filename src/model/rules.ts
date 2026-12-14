@@ -148,7 +148,7 @@ export function relationExplanationRule(value: string): BilingualText | null {
 }
 
 /** Календарная дата `YYYY-MM-DD`: по четыре цифры года, месяца и дня, день в границах месяца — как `time.Parse(time.DateOnly)` в Go. */
-function isCalendarDate(value: string): boolean {
+export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false
   }

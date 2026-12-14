@@ -33,6 +33,34 @@ export function parseFrontmatterKeyLine(line: string): FrontmatterKeyLine | null
   return match === null ? null : { key: match[1]!, value: match[2]! }
 }
 
+/** Индекс строк свойств по ключу: ключ → номера строк в порядке файла. */
+export function indexKeyLines(front: string[]): Map<string, number[]> {
+  const keyLines = new Map<string, number[]>()
+  for (let i = 0; i < front.length; i++) {
+    const parsed = parseFrontmatterKeyLine(front[i]!)
+    if (parsed !== null) {
+      const indices = keyLines.get(parsed.key) ?? []
+      indices.push(i)
+      keyLines.set(parsed.key, indices)
+    }
+  }
+  return keyLines
+}
+
+/** Имя заголовка `#`–`######`; null — строка не заголовок. */
+export function headingName(line: string): string | null {
+  let hashes = 0
+  while (hashes < 6 && line[hashes] === '#')
+    hashes++
+  if (hashes === 0 || (line[hashes] !== ' ' && line[hashes] !== '\t'))
+    return null
+  let start = hashes + 1
+  while (line[start] === ' ' || line[start] === '\t')
+    start++
+  const name = line.slice(start).trimEnd()
+  return name === '' ? null : name
+}
+
 /** Значение скаляра в свойстве. */
 export interface ScalarValue {
   /** null — пустое значение или голые `null`/`~`; иначе текст без кавычек. */
@@ -157,9 +185,16 @@ function unquoteScalar(entry: string): string {
     : entry
 }
 
-/** Голая запись строки в YAML не даст строку? */
+/**
+ * Голая запись строки в YAML не даст строку: пустая, число, булево, null-форма
+ * (`null`, `~`) или календарная дата — у другого редактора свойство станет не
+ * строкой, а спецсимвол в начале, `: ` внутри и кавычки ломают запись.
+ */
 export function needsQuotes(value: string): boolean {
-  return value !== value.trim()
+  return value === ''
+    || value !== value.trim()
+    || /^(?:[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?|true|false|yes|no|on|off|null|~)$/i.test(value)
+    || /^\d{4}-\d{2}-\d{2}(?:T|\s|$)/i.test(value)
     || /^[-?:,[\]{}#&*!|>'"%@`\t]/.test(value)
     || value.includes(': ')
     || value.includes(' #')
@@ -171,14 +206,12 @@ export function needsQuotes(value: string): boolean {
 
 /** Значение скаляра при записи: в двойных кавычках, если голая запись небезопасна. */
 export function quoteScalar(value: string): string {
-  if (value === '')
-    return '""'
   return needsQuotes(value) ? `"${escapeDoubleQuoted(value)}"` : value
 }
 
 /** Запись потокового списка тегов: `'[ui, a11y]'` / `'[]'`. */
 export function flowTags(entries: string[]): string {
-  return `[${entries.map(entry => (entry === '' || needsQuotes(entry) || /[,[\]]/.test(entry) ? `"${escapeDoubleQuoted(entry)}"` : entry)).join(', ')}]`
+  return `[${entries.map(entry => (needsQuotes(entry) || /[,[\]]/.test(entry) ? `"${escapeDoubleQuoted(entry)}"` : entry)).join(', ')}]`
 }
 
 function escapeDoubleQuoted(value: string): string {

@@ -3,11 +3,12 @@ import type { SectionName } from './parse'
 import type { Task } from '@/model'
 import {
   flowTags as flowTagEntries,
+  headingName,
+  indexKeyLines,
   MARKER_VALUE,
   parseFrontmatterKeyLine,
   parseTagsValue,
   PLUGIN_KEYS,
-
   quoteScalar,
   splitFrontmatter,
 } from './frontmatter'
@@ -83,15 +84,7 @@ function sameTags(original: string[], tags: string[]): boolean {
 
 /** Перезаписывает значения ключей плагина в существующих строках свойств. */
 function rewriteFrontmatter(task: Task, front: string[]): string[] {
-  const keyLines = new Map<string, number[]>()
-  for (let i = 0; i < front.length; i++) {
-    const parsed = parseFrontmatterKeyLine(front[i]!)
-    if (parsed !== null) {
-      const indices = keyLines.get(parsed.key) ?? []
-      indices.push(i)
-      keyLines.set(parsed.key, indices)
-    }
-  }
+  const keyLines = indexKeyLines(front)
 
   // Значение tags: форма записи файла сохраняется, пока содержимое не менялось.
   const consumed = new Set<number>()
@@ -185,20 +178,6 @@ function appendWorthy(task: Task, key: PluginKey, value: string): boolean {
 
 // ——— тело ———
 
-/** Имя заголовка `#`–`######`; null — строка не заголовок. */
-function headingName(line: string): string | null {
-  let hashes = 0
-  while (hashes < 6 && line[hashes] === '#')
-    hashes++
-  if (hashes === 0 || (line[hashes] !== ' ' && line[hashes] !== '\t'))
-    return null
-  let start = hashes + 1
-  while (line[start] === ' ' || line[start] === '\t')
-    start++
-  const name = line.slice(start).trimEnd()
-  return name === '' ? null : name
-}
-
 /** Пустые строки в конце блока не попадают в запись: их даёт разделитель блоков. */
 function withoutTrailingBlanks(lines: string[]): string[] {
   const result = [...lines]
@@ -260,7 +239,7 @@ function restLines(text: string): string {
   return newline === -1 ? '' : text.slice(newline + 1)
 }
 
-/** Строки продолжения с отступом две создания: пустая строка остаётся пустой. */
+/** Строки продолжения с отступом в два пробела: пустая строка остаётся пустой. */
 function indented(text: string): string[] {
   if (text === '')
     return []

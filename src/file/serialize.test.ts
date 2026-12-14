@@ -1,6 +1,7 @@
 import type { Task } from '@/model'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
+import { parseTagsValue } from './frontmatter'
 import { parseTaskFile } from './parse'
 import { serializeTaskFile } from './serialize'
 
@@ -233,7 +234,7 @@ describe('serializeTaskFile — строки и кодировки', () => {
         {
           id: '01JHF3K5ZQ8WV0N7M2X4C9D1AA',
           task_id: task.id,
-          title: 'Новый открытый шаг',
+          title: 'Новый незавершённый шаг',
           description: '',
           done: false,
           started_at: '2026-12-15T09:00:00Z',
@@ -255,14 +256,14 @@ describe('serializeTaskFile — строки и кодировки', () => {
     expect(parseOk(written, 'Встречи/Обсуждение формата.md')).toEqual({
       ...edited,
       title: 'Обсуждение формата',
-      // Текущий шаг вычисляется при чтении: новый открытый шаг последним.
-      current_step: { id: '01JHF3K5ZQ8WV0N7M2X4C9D1AA', title: 'Новый открытый шаг' },
+      // Текущий шаг вычисляется при чтении: новый незавершённый шаг последним.
+      current_step: { id: '01JHF3K5ZQ8WV0N7M2X4C9D1AA', title: 'Новый незавершённый шаг' },
     })
     expect(serializeTaskFile(parseOk(written, 'Встречи/Обсуждение формата.md'), written)).toBe(written)
     expect(written).toContain('  1) пункт раз,')
     expect(written).toContain('- [Кириллическое название ссылки](https://example.com/длинный/путь?q=1) <!-- id:01JHF3K5ZQ8WV0N7M2X4C9D2AA c:2026-12-15T08:00:00Z -->')
-    // Выполненный шаг остался первым, новый открытый шаг — последним: каноническая цепочка.
-    expect(written).toContain('- [ ] Новый открытый шаг <!-- id:01JHF3K5ZQ8WV0N7M2X4C9D1AA s:2026-12-15T09:00:00Z -->')
+    // Выполненный шаг остался первым, новый незавершённый шаг — последним: каноническая цепочка.
+    expect(written).toContain('- [ ] Новый незавершённый шаг <!-- id:01JHF3K5ZQ8WV0N7M2X4C9D1AA s:2026-12-15T09:00:00Z -->')
   })
 
   it('теги одной строкой без списка читаются и пишутся той же строкой', () => {
@@ -283,5 +284,54 @@ describe('serializeTaskFile — строки и кодировки', () => {
     expect(written).toContain('Свободный текст внутри раздела Steps.')
     // Текст переехал в конец раздела — повторная запись его не теряет.
     expect(serializeTaskFile(parseOk(written, 'Задача.md'), written)).toBe(written)
+  })
+
+  it('чужой заголовок внутри раздела не читается как текст раздела и не дублируется при записи', () => {
+    const source = replaceLine(
+      ADR_EXAMPLE,
+      '## Steps',
+      '### Детали\n\nПосторонний текст под чужим заголовком.\n\n## Steps',
+    )
+    const task = parseOk(source, 'Задача.md')
+    const written = serializeTaskFile(task, source)
+    // Один экземпляр постороннего текста: ровно две части при разбиении.
+    expect(written.split('Посторонний текст под чужим заголовком.')).toHaveLength(2)
+    expect(task.focus).not.toContain('Посторонний текст')
+    expect(serializeTaskFile(parseOk(written, 'Задача.md'), written)).toBe(written)
+  })
+})
+
+describe('serializeTaskFile — значения, которые голый YAML не читает строкой', () => {
+  /** Значения, чья голая запись в YAML — число, булево, null или спецконструкция. */
+  const SPECIAL_VALUES = ['2026', 'true', '1.5', 'null', '~', '#x', 'a: b', '[[заметка]]', '-', '0.0']
+
+  it('категория возвращается той же строкой для каждого значения', () => {
+    for (const value of SPECIAL_VALUES) {
+      const task = parseOk(ADR_EXAMPLE, 'TaskContext/Запуск интерфейса TaskContext v1.md')
+      const written = serializeTaskFile({ ...task, category: value }, ADR_EXAMPLE)
+      expect(parseOk(written, 'TaskContext/Запуск интерфейса TaskContext v1.md').category).toBe(value)
+    }
+  })
+
+  it('каждое значение тега записано в кавычках и читается той же строкой', () => {
+    const task = parseOk(ADR_EXAMPLE, 'TaskContext/Запуск интерфейса TaskContext v1.md')
+    const written = serializeTaskFile({ ...task, tags: SPECIAL_VALUES }, ADR_EXAMPLE)
+    // Часть значений не проходит правила тега (нет буквы), поэтому проверка
+    // идёт на слое формата: строка `tags:` записана и прочитана скалярами.
+    const tagsLine = written.split('\n').find(line => line.startsWith('tags:'))!
+    expect(tagsLine).toBe(`tags: [${SPECIAL_VALUES.map(value => `"${value}"`).join(', ')}]`)
+    expect(parseTagsValue(tagsLine.slice('tags:'.length), [])?.entries).toEqual(SPECIAL_VALUES)
+  })
+
+  it('блок-список тегов хранит значения со спецсимволами в кавычках', () => {
+    // Блок-список сохраняет форму при неизменном содержимом: запись в кавычках
+    // приходит из файла и возвращается такой же.
+    const source = replaceLine(EDITOR_FILE, '  - встречи', '  - "#тег"')
+    const task = parseOk(source, 'Встречи/Обсуждение формата.md')
+    const written = serializeTaskFile(task, source)
+    expect(written).toContain('  - "#тег"')
+    expect(written).toContain('  - план')
+    expect(parseOk(written, 'Встречи/Обсуждение формата.md').tags).toEqual(['#тег', 'план'])
+    expect(serializeTaskFile(parseOk(written, 'Встречи/Обсуждение формата.md'), written)).toBe(written)
   })
 })
