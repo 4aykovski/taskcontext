@@ -1,3 +1,4 @@
+import type { TaskNavigator } from './navigation/navigator'
 import type { TaskContextSettings } from './settings'
 import type { TaskGateway } from '@/shared/data'
 import { normalizePath, Plugin } from 'obsidian'
@@ -5,15 +6,22 @@ import { formatTimestamp } from '@/file'
 import { createTaskGateway } from '@/shared/data'
 import { createObsidianTaskStorage } from '@/shared/data/obsidian-storage'
 import { createUlidGenerator } from '@/shared/data/ulid'
+import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
+import { createHotkeyListener } from './hotkeys/listener'
+import { registerNavigationCommands } from './navigation/commands'
+import { OpenInterceptor } from './navigation/intercept'
+import { createNavigator } from './navigation/navigator'
+import { activeViewType } from './navigation/workspace'
 import { DEFAULT_SETTINGS, resolveSettings } from './settings'
 import { TaskContextSettingTab } from './settings-tab'
 import './styles.css'
 
 /**
- * Плагин TaskContext: настройки, вкладка настроек и шлюз задач — единственная
- * точка доступа видов к файлам задач (ADR 0009). Виды среза 3 берут шлюз из
- * `plugin.gateway`; он же доступен в консоли DevTools как
- * `app.plugins.plugins.taskcontext.gateway`.
+ * Плагин TaskContext: настройки, вкладка настроек, шлюз задач и навигация —
+ * перехват открытия, навигатор поверх листов, команды Obsidian и один
+ * слушатель хоткеев (ADR 0011). Виды среза 3 берут шлюз из `plugin.gateway`
+ * и навигатор из `plugin.navigator`; оба доступны в консоли DevTools как
+ * `app.plugins.plugins.taskcontext.gateway` / `.navigator`.
  */
 export default class TaskContextPlugin extends Plugin {
   /** Настройки: в onload заполняются из data.json поверх умолчаний. */
@@ -21,6 +29,12 @@ export default class TaskContextPlugin extends Plugin {
 
   /** Шлюз задач: строится в onload с хранилищем Obsidian, снимается в onunload. */
   gateway: TaskGateway | null = null
+
+  /** Навигатор поверх листов: единственный интерфейс переходов для видов (C1). */
+  navigator: TaskNavigator | null = null
+
+  /** Перехват открытия файлов с маркером; ставится и снимается вместе с плагином. */
+  private interceptor: OpenInterceptor | null = null
 
   /**
    * Папка, введённая в настройках: нормализуется `normalizePath()` и
@@ -41,16 +55,67 @@ export default class TaskContextPlugin extends Plugin {
     this.settings = resolveSettings(await this.loadData())
     this.addSettingTab(new TaskContextSettingTab(this.app, this))
 
-    this.gateway = await createTaskGateway({
+    const gateway = await createTaskGateway({
       storage: createObsidianTaskStorage(this.app, ref => this.registerEvent(ref)),
       now: () => formatTimestamp(new Date()),
       nextId: createUlidGenerator(),
       getTasksFolder: () => this.settings.tasksFolder,
     })
+    this.gateway = gateway
+
+    // Перехват открытия (ADR 0011): если цель патча не нашлась, заметки
+    // открываются как прежде — предупреждение уже в консоли.
+    this.interceptor = new OpenInterceptor(this.app)
+    this.interceptor.install()
+
+    this.navigator = createNavigator({
+      app: this.app,
+      taskPath: id => gateway.taskPath(id),
+      interceptor: this.interceptor,
+    })
+
+    registerNavigationCommands(this, {
+      navigator: this.navigator,
+      taskIdForPath: path => gateway.taskIdForPath(path),
+      activeElement: () => document.activeElement,
+    })
+
+    // Один слушатель хоткеев на плагин (§3.5): контекст — активный вид.
+    this.registerDomEvent(window, 'keydown', createHotkeyListener({
+      navigator: this.navigator,
+      activeViewType: () => activeViewType(this.app),
+    }))
   }
 
-  /** Отпускает шлюз: подписка на события vault больше не нужна. */
+  /**
+   * Снимает навигацию и шлюз: первым — патч перехвата, затем вкладки вида
+   * задачи переводятся в markdown с тем же файлом и остаются открытыми,
+   * вкладки сводки закрываются — вида без файла не остаётся (ADR 0011).
+   */
   onunload(): void {
+    this.interceptor?.uninstall()
+
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const state = leaf.getViewState()
+      if (state.type === VIEW_TYPE_SUMMARY) {
+        leaf.detach()
+        return
+      }
+      if (state.type !== VIEW_TYPE_TASK)
+        return
+
+      const file = state.state?.file
+      if (typeof file !== 'string') {
+        leaf.detach()
+        return
+      }
+
+      // Та же вкладка остаётся открытой в редакторе.
+      void leaf.setViewState({ type: 'markdown', state: { file }, active: state.active === true })
+    })
+
+    this.navigator = null
+    this.interceptor = null
     this.gateway?.dispose()
     this.gateway = null
   }

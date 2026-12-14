@@ -1,5 +1,5 @@
-import type { App, PluginManifest } from 'obsidian'
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import type { App, PluginManifest, ViewState } from 'obsidian'
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 
 /** Содержимое data.json подменённого Obsidian. */
 let dataJson: unknown
@@ -7,18 +7,79 @@ let dataJson: unknown
 const settingTabs: unknown[] = []
 /** Ссылки на события, зарегистрированные через registerEvent плагина. */
 const eventRefs: unknown[] = []
+/** Команды, зарегистрированные через addCommand плагина. */
+const addedCommands: Array<{ id: string, name: string, checkCallback?: (checking: boolean) => boolean }> = []
+/** DOM-события, зарегистрированные через registerDomEvent плагина. */
+const domEvents: Array<{ el: unknown, type: string, handler: (event: unknown) => void }> = []
 
-// Подменённый App: vault и кэш метаданных пусты — в хранилище нет файлов,
-// шлюз строится с пустым индексом; поведение живого vault проверяет человек.
+/** Заметки vault: путь → файл; кэш метаданных: путь → свойства. */
+const vaultFiles = new Map<string, unknown>()
+const fileCaches = new Map<string, { frontmatter?: Record<string, unknown> }>()
+
+/** Класс файла из подменённого модуля — instanceof в task-file сверяет с ним. */
+class MockTFile {
+  path: string
+  extension = 'md'
+  constructor(path: string) {
+    this.path = path
+  }
+}
+
+/** Лист подменённого WorkspaceLeaf: записывает состояния и закрытие. */
+class FakeLeaf {
+  view: { getType: () => string, file: unknown }
+  readonly viewStates: ViewState[] = []
+  detached = false
+  private currentType: string
+  private readonly filePath: string | null
+
+  constructor(type: string, file: string | null = null) {
+    this.currentType = type
+    this.filePath = file
+    this.view = { getType: () => this.currentType, file: null }
+  }
+
+  getViewState(): ViewState {
+    return { type: this.currentType, state: this.filePath === null ? {} : { file: this.filePath } }
+  }
+
+  async setViewState(state: ViewState): Promise<void> {
+    this.viewStates.push(state)
+    this.currentType = state.type
+  }
+
+  detach(): void {
+    this.detached = true
+  }
+}
+
+/** Листы рабочего пространства подменённого Obsidian. */
+const workspaceLeaves: FakeLeaf[] = []
+
 const EVENT_REF = { fake: 'event-ref' }
 const FAKE_APP = {
+  workspace: {
+    iterateAllLeaves: (callback: (leaf: never) => unknown) => {
+      for (const leaf of workspaceLeaves)
+        callback(leaf as never)
+    },
+    getLeaf: () => {
+      const leaf = new FakeLeaf('empty')
+      workspaceLeaves.push(leaf)
+      return leaf
+    },
+    setActiveLeaf: () => {},
+    activeLeaf: null,
+    getActiveFile: () => null,
+  },
   vault: {
     on: () => EVENT_REF,
     getMarkdownFiles: () => [],
-    getAbstractFileByPath: () => null,
+    getAbstractFileByPath: (path: string) => vaultFiles.get(path) ?? null,
   },
   metadataCache: {
     on: () => EVENT_REF,
+    getFileCache: (file: { path: string }) => fileCaches.get(file.path) ?? null,
   },
 } as unknown as App
 const FAKE_MANIFEST: PluginManifest = {
@@ -67,43 +128,89 @@ mock.module('obsidian', () => ({
     registerEvent(ref: unknown): void {
       eventRefs.push(ref)
     }
+
+    addCommand(command: { id: string, name: string, checkCallback?: (checking: boolean) => boolean }): unknown {
+      addedCommands.push(command)
+      return command
+    }
+
+    registerDomEvent(el: unknown, type: string, handler: (event: unknown) => void): void {
+      domEvents.push({ el, type, handler })
+    }
   },
   PluginSettingTab: class {},
   Setting: class {},
-  TFile: class {},
+  TFile: MockTFile,
+  // Команды навигации проверяют файловый вид через instanceof FileView.
+  FileView: class MockFileView {
+    file: unknown = null
+  },
+  WorkspaceLeaf: FakeLeaf,
   normalizePath: fakeNormalizePath,
 }))
+
+// main.ts вешает слушатель хоткеев на window: в bun DOM нет — каркасом служит сам globalThis.
+const windowHost = globalThis as unknown as { window: unknown }
+windowHost.window = globalThis
 
 // Динамический импорт здесь обязателен: `mock.module` обязан отработать до
 // первой загрузки ./main, который статически импортирует obsidian.
 const { default: TaskContextPlugin } = await import('./main')
+const { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } = await import('@/views/view-types')
+
+/**
+ * Загруженные плагины текущего теста: тест перезагрузки грузит второй —
+ * afterEach выгружает все, снимая каждый поставленный патч перехвата.
+ */
+const loadedPlugins: Array<InstanceType<typeof TaskContextPlugin>> = []
 
 /** Создаёт экземпляр плагина и загружает его — начало каждого теста. */
 async function loadPlugin(): Promise<InstanceType<typeof TaskContextPlugin>> {
-  const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-  await plugin.onload()
-  return plugin
+  const loaded = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
+  loadedPlugins.push(loaded)
+  await loaded.onload()
+  return loaded
 }
 
 beforeEach(() => {
   dataJson = null
   settingTabs.length = 0
   eventRefs.length = 0
+  addedCommands.length = 0
+  domEvents.length = 0
+  vaultFiles.clear()
+  fileCaches.clear()
+  workspaceLeaves.length = 0
 })
+
+afterEach(() => {
+  // Патчи снимаются в обратном порядке: каждый возвращает прототип
+  // к тому, что было при его установке.
+  for (const loaded of [...loadedPlugins].reverse())
+    loaded.onunload()
+  loadedPlugins.length = 0
+})
+
+/** Регистрирует заметку с маркером `taskcontext: task` или без. */
+function noteFile(path: string, marked: boolean): void {
+  vaultFiles.set(path, new MockTFile(path))
+  if (marked)
+    fileCaches.set(path, { frontmatter: { taskcontext: 'task' } })
+}
 
 describe('TaskContextPlugin', () => {
   it('без data.json папка для новых задач — TaskContext/', async () => {
-    const plugin = await loadPlugin()
+    const loaded = await loadPlugin()
 
-    expect(plugin.settings.tasksFolder).toBe('TaskContext/')
+    expect(loaded.settings.tasksFolder).toBe('TaskContext/')
   })
 
   it('папка из data.json восстанавливается при загрузке', async () => {
     dataJson = { tasksFolder: 'Работа/Задачи' }
 
-    const plugin = await loadPlugin()
+    const loaded = await loadPlugin()
 
-    expect(plugin.settings.tasksFolder).toBe('Работа/Задачи')
+    expect(loaded.settings.tasksFolder).toBe('Работа/Задачи')
   })
 
   it('onload регистрирует вкладку настроек', async () => {
@@ -113,11 +220,11 @@ describe('TaskContextPlugin', () => {
   })
 
   it('onload строит шлюз задач на хранилище Obsidian', async () => {
-    const plugin = await loadPlugin()
+    const loaded = await loadPlugin()
 
-    expect(plugin.gateway).not.toBeNull()
+    expect(loaded.gateway).not.toBeNull()
     // Пустой vault — пустой ответ шлюза: провода дотянуты до хранилища.
-    expect(await plugin.gateway!.getTaskCounts()).toEqual({ active: 0, completed: 0, archived: 0 })
+    expect(await loaded.gateway!.getTaskCounts()).toEqual({ active: 0, completed: 0, archived: 0 })
   })
 
   it('onload подписывает хранилище на события через registerEvent плагина', async () => {
@@ -127,38 +234,113 @@ describe('TaskContextPlugin', () => {
     expect(eventRefs).toHaveLength(6)
   })
 
-  it('onunload снимает шлюз и обнуляет доступ к нему', async () => {
-    const plugin = await loadPlugin()
-
-    plugin.onunload()
-
-    expect(plugin.gateway).toBeNull()
-  })
-
   it('введённая папка нормализуется и сохраняется в data.json', async () => {
-    const plugin = await loadPlugin()
+    const loaded = await loadPlugin()
 
-    await plugin.setTasksFolder('  Работа\\Задачи/ ')
+    await loaded.setTasksFolder('  Работа\\Задачи/ ')
 
-    expect(plugin.settings.tasksFolder).toBe('Работа/Задачи')
+    expect(loaded.settings.tasksFolder).toBe('Работа/Задачи')
     expect(dataJson).toEqual({ tasksFolder: 'Работа/Задачи' })
   })
 
   it('пустая папка — корень vault', async () => {
-    const plugin = await loadPlugin()
+    const loaded = await loadPlugin()
 
-    await plugin.setTasksFolder('   ')
+    await loaded.setTasksFolder('   ')
 
-    expect(plugin.settings.tasksFolder).toBe('/')
+    expect(loaded.settings.tasksFolder).toBe('/')
     expect(dataJson).toEqual({ tasksFolder: '/' })
   })
 
   it('сохранённая папка читается обратно при перезагрузке плагина', async () => {
-    const plugin = await loadPlugin()
-    await plugin.setTasksFolder('Inbox/')
+    const loaded = await loadPlugin()
+    await loaded.setTasksFolder('Inbox/')
 
+    // Перезагрузка: первый экземпляр выгружается до загрузки второго.
+    loaded.onunload()
     const reloaded = await loadPlugin()
 
     expect(reloaded.settings.tasksFolder).toBe('Inbox')
+  })
+})
+
+describe('Проводка навигации (ADR 0011)', () => {
+  it('onload ставит патч перехвата: файл с маркером открывается видом задачи', async () => {
+    const before = FakeLeaf.prototype.setViewState
+    noteFile('Задачи/Дизайн.md', true)
+    await loadPlugin()
+    expect(FakeLeaf.prototype.setViewState).not.toBe(before)
+
+    const leaf = new FakeLeaf('empty')
+    await leaf.setViewState({ type: 'markdown', state: { file: 'Задачи/Дизайн.md' } })
+
+    expect(leaf.viewStates[0]).toEqual({ type: VIEW_TYPE_TASK, state: { file: 'Задачи/Дизайн.md' } })
+  })
+
+  it('onload строит навигатор поверх листов и шлюза', async () => {
+    const loaded = await loadPlugin()
+
+    // Неизвестный id через настоящий taskPath шлюза — переход без действий.
+    expect(loaded.navigator).not.toBeNull()
+    expect(() => loaded.navigator!.openTask('01JUNKNOWN000000000000000009')).not.toThrow()
+    expect(workspaceLeaves).toHaveLength(0)
+  })
+
+  it('onload регистрирует три команды с checkCallback', async () => {
+    await loadPlugin()
+
+    expect(addedCommands.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task'])
+    expect(addedCommands.every(command => typeof command.checkCallback === 'function')).toBe(true)
+  })
+
+  it('onload ставит один keydown-слушатель на window', async () => {
+    await loadPlugin()
+
+    expect(domEvents).toHaveLength(1)
+    expect(domEvents[0]!.type).toBe('keydown')
+    expect(domEvents[0]!.el).toBe(window)
+  })
+
+  it('onunload первым снимает патч: конвертация вкладки не перехватывается снова', async () => {
+    const before = FakeLeaf.prototype.setViewState
+    noteFile('Задачи/Дизайн.md', true)
+    const loaded = await loadPlugin()
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, 'Задачи/Дизайн.md')
+    workspaceLeaves.push(taskLeaf)
+
+    loaded.onunload()
+
+    // Если бы патч стоял во время конвертации, markdown снова стал бы видом задачи.
+    expect(taskLeaf.viewStates[0]).toEqual({
+      type: 'markdown',
+      state: { file: 'Задачи/Дизайн.md' },
+      active: false,
+    })
+    expect(taskLeaf.detached).toBe(false)
+    expect(FakeLeaf.prototype.setViewState).toBe(before)
+  })
+
+  it('onunload закрывает вкладки сводки и обнуляет навигацию', async () => {
+    const loaded = await loadPlugin()
+    const summaryLeaf = new FakeLeaf(VIEW_TYPE_SUMMARY)
+    workspaceLeaves.push(summaryLeaf)
+
+    loaded.onunload()
+
+    expect(summaryLeaf.detached).toBe(true)
+    expect(summaryLeaf.viewStates).toHaveLength(0)
+    expect(loaded.navigator).toBeNull()
+    expect(loaded.gateway).toBeNull()
+  })
+
+  it('после onunload открытие заметок работает как прежде', async () => {
+    noteFile('Задачи/Дизайн.md', true)
+    const loaded = await loadPlugin()
+    loaded.onunload()
+
+    const leaf = new FakeLeaf('empty')
+    await leaf.setViewState({ type: 'markdown', state: { file: 'Задачи/Дизайн.md' } })
+
+    expect(leaf.viewStates[0]).toEqual({ type: 'markdown', state: { file: 'Задачи/Дизайн.md' } })
   })
 })

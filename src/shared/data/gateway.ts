@@ -123,6 +123,13 @@ export interface TaskGateway {
   archiveTask: (id: string) => Promise<Task>
   unarchiveTask: (id: string) => Promise<Task>
   subscribe: (taskId: string, callback: TaskSubscriber) => () => void
+  /**
+   * Путь файла задачи по id (навигатор C1, сводка #14): чистой — путь
+   * индекса, нарушенной — путь из нарушенной записи; null — id неизвестен.
+   */
+  taskPath: (id: string) => string | null
+  /** id задачи по пути файла (команда «Открыть граф связей»); null — путь — не задача. */
+  taskIdForPath: (path: string) => string | null
   /** Нарушенные файлы индекса — с перечнем проблем, для пометки в сводке. */
   listBrokenTasks: () => BrokenTaskItem[]
   /** Отписка от событий хранилища — настоящий `onunload` плагина. */
@@ -488,6 +495,14 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
           subscribers.delete(taskId)
         }
       }
+    },
+
+    taskPath(id) {
+      return index.pathOf(id) ?? index.brokenItem(id)?.path ?? null
+    },
+
+    taskIdForPath(path) {
+      return index.idAt(path)
     },
 
     listBrokenTasks() {

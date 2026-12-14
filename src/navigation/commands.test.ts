@@ -1,0 +1,275 @@
+import type { App, Command, Plugin, TFile, WorkspaceLeaf } from 'obsidian'
+import type { TaskNavigator } from './navigator'
+import { beforeEach, describe, expect, it, mock } from 'bun:test'
+
+/** Базовый класс вида из подменённого модуля: instanceof FileView в commands. */
+class MockFileView {
+  file: TFile | null = null
+}
+
+/** Лист с видом и файлом: то, что спрашивают команды у рабочего пространства. */
+class FakeLeaf {
+  readonly view: MockFileView & { getViewType: () => string }
+  readonly viewStates: unknown[] = []
+
+  constructor(type: string, file: string | null = null) {
+    const view = new MockFileView()
+    // Настоящий vault отдаёт файлы как TFile — проверка instanceof в task-file.
+    view.file = file === null ? null : (new FakeTFile(file) as unknown as TFile)
+    this.view = Object.assign(view, { getViewType: () => type })
+  }
+
+  getViewState() {
+    return { type: this.view.getViewType(), state: this.view.file === null ? {} : { file: this.view.file.path } }
+  }
+
+  async setViewState(state: { type: string }): Promise<void> {
+    this.viewStates.push(state)
+  }
+}
+
+/** Подменённое рабочее пространство: активный лист, обход листов, новый таб. */
+class FakeWorkspace {
+  readonly leaves: FakeLeaf[] = []
+  activeLeaf: FakeLeaf | null = null
+  readonly newTabs: FakeLeaf[] = []
+  activeFileOverride: TFile | null = null
+
+  iterateAllLeaves(callback: (leaf: never) => unknown): void {
+    for (const leaf of this.leaves)
+      callback(leaf as never)
+  }
+
+  getLeaf(_mode?: boolean | 'tab'): WorkspaceLeaf {
+    const leaf = new FakeLeaf('empty')
+    this.leaves.push(leaf)
+    this.newTabs.push(leaf)
+    return leaf as unknown as WorkspaceLeaf
+  }
+
+  getActiveFile(): TFile | null {
+    if (this.activeFileOverride !== null)
+      return this.activeFileOverride
+    return this.activeLeaf?.view.file ?? null
+  }
+}
+
+/** Заметки vault и кэш метаданных: маркер `taskcontext: task`. */
+const vaultFiles = new Map<string, unknown>()
+const fileCaches = new Map<string, { frontmatter?: Record<string, unknown> }>()
+
+class FakeTFile {
+  path: string
+  extension = 'md'
+  constructor(path: string) {
+    this.path = path
+  }
+}
+
+const workspace = new FakeWorkspace()
+const FAKE_APP = {
+  workspace,
+  vault: { getAbstractFileByPath: (path: string) => vaultFiles.get(path) ?? null },
+  metadataCache: { getFileCache: (file: { path: string }) => fileCaches.get(file.path) ?? null },
+} as unknown as App
+
+/** В bun у пакета obsidian только типы: модуль подменяется целиком. */
+mock.module('obsidian', () => ({
+  TFile: FakeTFile,
+  FileView: MockFileView,
+  WorkspaceLeaf: FakeLeaf,
+}))
+
+// Динамический импорт обязателен: подмена модуля должна отработать до первой загрузки.
+const { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } = await import('@/views/view-types')
+const { registerNavigationCommands, resolveTaskFile } = await import('./commands')
+
+/** Что навигатор получил от команд. */
+const navigatorCalls: Array<{ method: string, args: unknown[] }> = []
+
+/** Навигатор-зонд: записывает вызовы, ничего не делает. */
+const navigator = {
+  openSummary: (...args: unknown[]) => navigatorCalls.push({ method: 'openSummary', args }),
+  openTaskFile: (...args: unknown[]) => navigatorCalls.push({ method: 'openTaskFile', args }),
+  openLocalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openLocalGraph', args }),
+} as unknown as TaskNavigator
+
+const registered: Command[] = []
+const fakePlugin = {
+  app: FAKE_APP,
+  addCommand: (command: Command) => registered.push(command),
+} as unknown as Plugin
+
+/** id задач по путям: известный путь и неизвестный. */
+const TASK_PATH = 'Задачи/Дизайн.md'
+const TASK_ID = '01JTEST00000000000000000001'
+const taskIdForPath = (path: string): string | null => (path === TASK_PATH ? TASK_ID : null)
+
+/** Регистрирует команды с элементом-подменой вместо document.activeElement. */
+function makeCommands(activeElement: EventTarget | null = null) {
+  registered.length = 0
+  registerNavigationCommands(fakePlugin, {
+    navigator,
+    taskIdForPath,
+    activeElement: () => activeElement,
+  })
+  const byId = new Map(registered.map(command => [command.id, command]))
+  return {
+    openSummary: byId.get('open-summary')!,
+    openGraph: byId.get('open-graph')!,
+    openTask: byId.get('open-task')!,
+  }
+}
+
+/** Активный лист на нужном виде. */
+function setActive(type: string, file: string | null = null): FakeLeaf {
+  const leaf = new FakeLeaf(type, file)
+  workspace.leaves.push(leaf)
+  workspace.activeLeaf = leaf
+  return leaf
+}
+
+beforeEach(() => {
+  workspace.leaves.length = 0
+  workspace.activeLeaf = null
+  workspace.newTabs.length = 0
+  workspace.activeFileOverride = null
+  vaultFiles.clear()
+  fileCaches.clear()
+  navigatorCalls.length = 0
+})
+
+describe('Команды Obsidian (C5)', () => {
+  it('три команды с русскими подписями: сводка, граф, открыть как задачу', () => {
+    makeCommands()
+
+    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task'])
+    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу'])
+  })
+
+  it('open-summary: действует на виде задачи и на сводке, не в редактируемом поле', () => {
+    const { openSummary } = makeCommands()
+
+    setActive(VIEW_TYPE_TASK)
+    expect(openSummary.checkCallback!(true)).toBe(true)
+    expect(openSummary.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openSummary', args: [] }])
+
+    setActive(VIEW_TYPE_SUMMARY)
+    expect(openSummary.checkCallback!(true)).toBe(true)
+
+    navigatorCalls.length = 0
+    setActive('markdown')
+    expect(openSummary.checkCallback!(true)).toBe(false)
+    expect(openSummary.checkCallback!(false)).toBe(false)
+    expect(navigatorCalls).toEqual([])
+  })
+
+  it('команды молчат при фокусе в редактируемом поле', () => {
+    const commands = makeCommands({ tagName: 'INPUT' } as unknown as EventTarget)
+
+    setActive(VIEW_TYPE_TASK)
+    expect(commands.openSummary.checkCallback!(true)).toBe(false)
+    expect(commands.openTask.checkCallback!(true)).toBe(false)
+    expect(commands.openGraph.checkCallback!(true)).toBe(false)
+    expect(navigatorCalls).toEqual([])
+  })
+
+  it('open-task: активный файл с маркером подменяется видом в той же вкладке', () => {
+    noteFile(TASK_PATH, true)
+    const { openTask } = makeCommands()
+    const active = setActive('markdown', TASK_PATH)
+
+    expect(openTask.checkCallback!(true)).toBe(true)
+    expect(openTask.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls[0]).toEqual({
+      method: 'openTaskFile',
+      args: [TASK_PATH, { leaf: active }],
+    })
+  })
+
+  it('open-task: сводка в активном листе не подменяется', () => {
+    noteFile(TASK_PATH, true)
+    const { openTask } = makeCommands()
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, TASK_PATH)
+    workspace.leaves.push(taskLeaf)
+    setActive(VIEW_TYPE_SUMMARY)
+
+    expect(openTask.checkCallback!(true)).toBe(true)
+    expect(navigatorCalls).toEqual([])
+
+    expect(openTask.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls[0]).toEqual({
+      method: 'openTaskFile',
+      args: [TASK_PATH],
+    })
+  })
+
+  it('open-task: без задачи ни в активном файле, ни в открытых видах — не действует', () => {
+    noteFile('Заметки/Обычная.md', false)
+    const { openTask } = makeCommands()
+    setActive('markdown', 'Заметки/Обычная.md')
+
+    expect(openTask.checkCallback!(true)).toBe(false)
+    expect(openTask.checkCallback!(false)).toBe(false)
+    expect(navigatorCalls).toEqual([])
+  })
+
+  it('open-graph: на виде задачи с читаемым id открывает локальный граф по задаче', () => {
+    noteFile(TASK_PATH, true)
+    const { openGraph } = makeCommands()
+    setActive(VIEW_TYPE_TASK, TASK_PATH)
+
+    expect(openGraph.checkCallback!(true)).toBe(true)
+    expect(openGraph.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openLocalGraph', args: [TASK_ID] }])
+  })
+
+  it('open-graph: на сводке без открытых видов задачи — не действует', () => {
+    const { openGraph } = makeCommands()
+    setActive(VIEW_TYPE_SUMMARY)
+
+    expect(openGraph.checkCallback!(true)).toBe(false)
+    expect(navigatorCalls).toEqual([])
+  })
+
+  it('checkCallback с checking=true ничего не исполняет', () => {
+    noteFile(TASK_PATH, true)
+    const { openTask } = makeCommands()
+    setActive(VIEW_TYPE_TASK, TASK_PATH)
+
+    openTask.checkCallback!(true)
+    openTask.checkCallback!(true)
+
+    expect(navigatorCalls).toEqual([])
+  })
+})
+
+describe('resolveTaskFile: файл задачи для команд', () => {
+  it('активный файл с маркером выигрывает', () => {
+    noteFile(TASK_PATH, true)
+    setActive('markdown', TASK_PATH)
+
+    const file = resolveTaskFile(FAKE_APP)
+
+    expect(file?.path).toBe(TASK_PATH)
+  })
+
+  it('без маркера на активном файле берётся файл открытого вида задачи', () => {
+    noteFile(TASK_PATH, true)
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, TASK_PATH)
+    workspace.leaves.push(taskLeaf)
+    setActive('markdown', 'Заметки/Обычная.md')
+
+    const file = resolveTaskFile(FAKE_APP)
+
+    expect(file?.path).toBe(TASK_PATH)
+  })
+})
+
+/** Регистрирует заметку в подменённом vault с маркером или без. */
+function noteFile(path: string, marked: boolean): void {
+  vaultFiles.set(path, new FakeTFile(path))
+  if (marked)
+    fileCaches.set(path, { frontmatter: { taskcontext: 'task' } })
+}

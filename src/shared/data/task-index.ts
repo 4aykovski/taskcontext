@@ -107,6 +107,12 @@ export class TaskIndex {
     return entries.length === 1 && !entries[0].parsed.broken ? entries[0].path : null
   }
 
+  /** id записи по пути: из документа или из свойств сломанного файла; null — путь не в индексе. */
+  idAt(path: string): string | null {
+    const entry = this.byPath.get(path)
+    return entry === undefined ? null : entryId(entry)
+  }
+
   /** Нарушенная запись id: сломанный файл или повтор id; null — задача чистая или неизвестна. */
   brokenItem(id: string): BrokenTaskItem | null {
     const entries = this.entriesWithId(id)
