@@ -16,8 +16,11 @@ import { TEXTS as OPEN_SUMMARY_NUMBER_TEXTS } from '@/modules/summary/composable
 import { TEXTS as SUMMARY_PAGE_TEXTS } from '@/modules/summary/pages/summary-page.texts'
 import { STATUS_BY_VALUE } from '@/modules/summary/statuses'
 import { TEXTS as RELATION_EXPLANATION_TEXTS } from '@/modules/tasks/composables/relation-explanation'
+import { COMMAND_NAMES } from '@/navigation/commands.texts'
 import { ENTRY_POINT_TEXTS } from '@/navigation/entry-point-texts'
 import { TEXTS as SETTINGS_TEXTS } from '@/settings-tab.texts'
+import { TEXTS as TOAST_TEXTS } from '@/shared/ui/toast/toast.texts'
+import { TEXTS as SUMMARY_VIEW_TEXTS } from '@/views/summary-view.texts'
 
 /**
  * Тест-обход реестров текстов (ADR 0008, ADR 0014): каждая таблица
@@ -25,9 +28,11 @@ import { TEXTS as SETTINGS_TEXTS } from '@/settings-tab.texts'
  * случайное совпадение или недоперевод падают здесь. Новая таблица
  * попадает в список импортов и в один из списков ниже; вычисляемые
  * подписи — функции с `Locale` — таблицами не считаются и проверяются
- * тестами своих поверхностей. Исключение — таблица команд
- * (`TASK_CONTEXT_COMMANDS`): её модуль тянет Obsidian, поэтому её обход
- * живёт в `commands.test.ts`, где `obsidian` и так подменяется.
+ * тестами своих поверхностей. Подписи команд (`COMMAND_NAMES`,
+ * `navigation/commands.texts.ts`) обходятся здесь; сама таблица команд
+ * (`TASK_CONTEXT_COMMANDS` в `commands.ts`) — подписи вместе с правилами
+ * «когда молчать», её модуль тянет Obsidian, и её обход остаётся в
+ * `commands.test.ts`, где `obsidian` и так подменяется.
  */
 
 /** Таблицы «ключ → текст на двух языках». */
@@ -37,7 +42,10 @@ const TABLES: Array<[string, Record<string, BilingualText>]> = [
   ['model: NOT_FOUND_TEXTS', NOT_FOUND_TEXTS],
   ['file: FILE_PROBLEM_TEXTS', FILE_PROBLEM_TEXTS],
   ['shell: ENTRY_POINT_TEXTS', ENTRY_POINT_TEXTS],
+  ['shell: вид сводки', SUMMARY_VIEW_TEXTS],
   ['shell: настройки', SETTINGS_TEXTS],
+  ['navigation: имена команд', COMMAND_NAMES],
+  ['shared/ui: тост', TOAST_TEXTS],
   ['summary: SortSwitch', SORT_SWITCH_TEXTS],
   ['summary: GraphSwitch', GRAPH_SWITCH_TEXTS],
   ['summary: StatusTabs', STATUS_TABS_TEXTS],

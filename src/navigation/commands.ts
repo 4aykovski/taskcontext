@@ -6,6 +6,7 @@ import { resolveText } from '@/model'
 import { isEditableTarget } from '@/modules/hotkeys/editable-target'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
+import { COMMAND_NAMES } from './commands.texts'
 import { fileAtPath, isTaskPath } from './task-file'
 import { isTaskcontextViewActive } from './workspace'
 
@@ -54,14 +55,16 @@ function readyForViewCommand(app: App, deps: NavigationCommandDeps): boolean {
 /**
  * Таблица команд TaskContext (ADR 0008, §3.5): порядок — порядок палитры.
  * Регистрация команд, профиль «Горячие клавиши» и тесты читают отсюда всё:
- * id и подписи — те же значения, что уходят в `addCommand`, правилу
+ * id и действия — те же значения, что уходят в `addCommand`, правилу
  * «когда молчать» и действию деваться некуда, расхождения с палитрой
- * невозможны.
+ * невозможны. Подписи — из таблицы `COMMAND_NAMES` (`./commands.texts`,
+ * без Obsidian): их же читают лента, подсказка сводки и тест-обход
+ * реестров текстов.
  */
 export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   {
     id: 'open-summary',
-    name: { ru: 'Открыть сводку', en: 'Open summary' },
+    name: COMMAND_NAMES['open-summary'],
     resolve: (app, deps) =>
       readyForViewCommand(app, deps)
         ? () => deps.navigator.openSummary()
@@ -69,7 +72,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'open-graph',
-    name: { ru: 'Открыть граф связей', en: 'Open relations graph' },
+    name: COMMAND_NAMES['open-graph'],
     resolve: (app, deps) =>
       readyForViewCommand(app, deps)
         ? () => deps.navigator.openGlobalGraph()
@@ -77,7 +80,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'open-task',
-    name: { ru: 'Открыть как задачу', en: 'Open as task' },
+    name: COMMAND_NAMES['open-task'],
     resolve: (app, deps) => {
       const file = resolveTaskFile(app)
       if (file === null || isEditableTarget(deps.activeElement()))
@@ -91,7 +94,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'new-task',
-    name: { ru: 'Создать задачу', en: 'New task' },
+    name: COMMAND_NAMES['new-task'],
     resolve: (app, deps) =>
       readyForViewCommand(app, deps)
         ? () => deps.openNewTask()
@@ -99,7 +102,7 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   },
   {
     id: 'show-on-graph',
-    name: { ru: 'Показать на графе', en: 'Show on graph' },
+    name: COMMAND_NAMES['show-on-graph'],
     resolve: (app, deps) => {
       const file = resolveTaskFile(app)
       if (file === null || isEditableTarget(deps.activeElement()))

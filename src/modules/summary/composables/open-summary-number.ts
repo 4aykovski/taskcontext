@@ -45,7 +45,10 @@ export function summaryCountToast(count: number, locale: Locale): string {
     return resolveText(TEXTS.empty, locale)
 
   const word = plural(count, locale, TASK_FORMS[locale])
-  return locale === 'en' ? `The summary has ${count} ${word}` : `В сводке всего ${count} ${word}`
+  return resolveText(
+    { ru: `В сводке всего ${count} ${word}`, en: `The summary has ${count} ${word}` },
+    locale,
+  )
 }
 
 /**

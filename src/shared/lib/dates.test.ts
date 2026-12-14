@@ -25,6 +25,16 @@ describe('formatDate', () => {
     expect(formatDate('2026-01-01', 'en', NOW)).toBe('Jan 1')
   })
 
+  it('перебирает все 12 месяцев в обеих локалях', () => {
+    const ru = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+    const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    for (const month of ru.keys()) {
+      const iso = `2026-${String(month + 1).padStart(2, '0')}-15`
+      expect(formatDate(iso, 'ru', NOW)).toBe(`15 ${ru[month]}`)
+      expect(formatDate(iso, 'en', NOW)).toBe(`${en[month]} 15`)
+    }
+  })
+
   it('возвращает неизвестную строку как есть', () => {
     expect(formatDate('2026-13-99', 'ru', NOW)).toBe('2026-13-99')
     expect(formatDate('вчера', 'ru', NOW)).toBe('вчера')
@@ -53,6 +63,13 @@ describe('isOverdue', () => {
     // Отсечь переполнение вида 2026-02-31 → 3 марта: такой даты не было.
     expect(isOverdue('2026-02-31', NOW)).toBe(false)
     expect(isOverdue('вчера', NOW)).toBe(false)
+  })
+
+  it('сравнение идёт в локальном времени, без сдвига пояса', () => {
+    // Разбор по компонентам, как в formatDate: полночь UTC в восточных
+    // поясах — ещё предыдущий день, и «завтра» не должно стать просроченным.
+    expect(isOverdue('2026-12-06', new Date(2026, 11, 7, 0, 30, 0))).toBe(true)
+    expect(isOverdue('2026-12-07', new Date(2026, 11, 6, 23, 30, 0))).toBe(false)
   })
 })
 
@@ -172,7 +189,7 @@ describe('relativeTimeLabel', () => {
     expect(relativeTimeLabel('2026-12-06T10:00:00', 'en', NOW)).toEqual({ short: '2 h', full: '2 hours ago' })
 
     expect(relativeTimeLabel('2026-12-05T16:00:00', 'en', NOW)).toEqual({ short: 'yesterday', full: 'yesterday' })
-    expect(relativeTimeLabel('2026-12-04T12:00:00', 'en', NOW)).toEqual({ short: '2 d.', full: '2 days ago' })
+    expect(relativeTimeLabel('2026-12-04T12:00:00', 'en', NOW)).toEqual({ short: '2d', full: '2 days ago' })
     expect(relativeTimeLabel('2026-11-24T12:00:00', 'en', NOW)).toEqual({ short: 'Nov 24', full: 'Nov 24' })
   })
 

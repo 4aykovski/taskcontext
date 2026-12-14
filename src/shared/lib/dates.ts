@@ -1,4 +1,5 @@
-import type { Locale } from '@/model'
+import type { BilingualText, Locale } from '@/model'
+import { resolveText } from '@/model'
 
 /**
  * Даты форматирует клиент в языке интерфейса (ADR 0008): русский — для
@@ -11,6 +12,36 @@ import type { Locale } from '@/model'
 const MONTHS: Record<Locale, readonly string[]> = {
   ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+}
+
+/** Формы множественного числа: одна, немного (только у русского), много. */
+export interface PluralForms {
+  one: string
+  /** Средняя форма русского «2–4 минуты»; у английского двух форм её нет. */
+  few?: string
+  many: string
+}
+
+/** Слова «сегодня», «завтра», «вчера» и «назад»: общие для трёх поверхностей файла. */
+const TODAY: BilingualText = { ru: 'сегодня', en: 'today' }
+const TOMORROW: BilingualText = { ru: 'завтра', en: 'tomorrow' }
+const YESTERDAY: BilingualText = { ru: 'вчера', en: 'yesterday' }
+const AGO: BilingualText = { ru: 'назад', en: 'ago' }
+
+/** Формы слов для множественных чисел — рядом с таблицей месяцев. */
+const MINUTE_FORMS: Record<Locale, PluralForms> = {
+  ru: { one: 'минуту', few: 'минуты', many: 'минут' },
+  en: { one: 'minute', many: 'minutes' },
+}
+
+const HOUR_FORMS: Record<Locale, PluralForms> = {
+  ru: { one: 'час', few: 'часа', many: 'часов' },
+  en: { one: 'hour', many: 'hours' },
+}
+
+const DAY_FORMS: Record<Locale, PluralForms> = {
+  ru: { one: 'день', few: 'дня', many: 'дней' },
+  en: { one: 'day', many: 'days' },
 }
 
 /** Дата API — `YYYY-MM-DD` без времени. */
@@ -37,10 +68,16 @@ function parseLocalDate(iso: string): Date | null {
 /** Метка дня: «10 дек» и «1 фев 2027» по-русски, «Dec 10» и «Feb 1, 2027» по-английски. */
 function dayLabel(date: Date, now: Date, locale: Locale): string {
   const month = MONTHS[locale][date.getMonth()]
-  const label = locale === 'en' ? `${month} ${date.getDate()}` : `${date.getDate()} ${month}`
+  const label = resolveText(
+    { ru: `${date.getDate()} ${month}`, en: `${month} ${date.getDate()}` },
+    locale,
+  )
   if (date.getFullYear() === now.getFullYear())
     return label
-  return locale === 'en' ? `${label}, ${date.getFullYear()}` : `${label} ${date.getFullYear()}`
+  return resolveText(
+    { ru: `${label} ${date.getFullYear()}`, en: `${label}, ${date.getFullYear()}` },
+    locale,
+  )
 }
 
 /**
@@ -92,14 +129,6 @@ const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
 const MINUTE_MS = 60_000
 
-/** Формы множественного числа: одна, немного (только у русского), много. */
-export interface PluralForms {
-  one: string
-  /** Средняя форма русского «2–4 минуты»; у английского двух форм её нет. */
-  few?: string
-  many: string
-}
-
 /**
  * Множественное число на языке интерфейса. Русское правило стандартное:
  * 1 минута, 2–4 минуты, 5 минут, где 11–14 всегда «многих». Английскому
@@ -150,17 +179,21 @@ export function deadlineLabel(deadline: string | null | undefined, locale: Local
 
   if (days < 0) {
     const count = -days
-    const text = locale === 'en'
-      ? `overdue by ${count} ${plural(count, locale, { one: 'day', many: 'days' })}`
-      : `просрочено на ${count} дн.`
+    const text = resolveText(
+      {
+        ru: `просрочено на ${count} дн.`,
+        en: `overdue by ${count} ${plural(count, 'en', DAY_FORMS.en)}`,
+      },
+      locale,
+    )
     return { text, overdue: true }
   }
 
   if (days === 0)
-    return { text: locale === 'en' ? 'today' : 'сегодня', overdue: false }
+    return { text: resolveText(TODAY, locale), overdue: false }
 
   if (days === 1)
-    return { text: locale === 'en' ? 'tomorrow' : 'завтра', overdue: false }
+    return { text: resolveText(TOMORROW, locale), overdue: false }
 
   return { text: dayLabel(date, now, locale), overdue: false }
 }
@@ -176,7 +209,7 @@ export interface RelativeTimeLabel {
 /**
  * Время изменения словами пользователя (дизайн §4) на языке интерфейса:
  * компактная форма для карточки («25 мин», «2 ч», «вчера», «N дн.», «12 дек»
- * / «25 min», «2 h», «yesterday», «N d.», «Dec 12») и полная («25 минут
+ * / «25 min», «2 h», «yesterday», «Nd», «Dec 12») и полная («25 минут
  * назад» / «25 minutes ago») — для подсказки и `aria-label`. Граница
  * «вчера» — по началам суток локали, часы считаются только в пределах
  * текущего дня. Неразобранная строка возвращается как есть в обеих формах.
@@ -188,38 +221,37 @@ export function relativeTimeLabel(iso: string, locale: Locale, now: Date = new D
 
   const diff = Math.max(0, now.getTime() - date.getTime())
   const dayDiff = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS)
-  const en = locale === 'en'
 
   if (diff < MINUTE_MS) {
-    const label = en ? 'just now' : 'только что'
+    const label = resolveText({ ru: 'только что', en: 'just now' }, locale)
     return { short: label, full: label }
   }
 
   if (diff < HOUR_MS) {
     const minutes = Math.round(diff / MINUTE_MS)
     return {
-      short: en ? `${minutes} min` : `${minutes} мин`,
-      full: `${minutes} ${plural(minutes, locale, en ? { one: 'minute', many: 'minutes' } : { one: 'минуту', few: 'минуты', many: 'минут' })} ${en ? 'ago' : 'назад'}`,
+      short: resolveText({ ru: `${minutes} мин`, en: `${minutes} min` }, locale),
+      full: `${minutes} ${plural(minutes, locale, MINUTE_FORMS[locale])} ${resolveText(AGO, locale)}`,
     }
   }
 
   if (diff < DAY_MS && dayDiff === 0) {
     const hours = Math.round(diff / HOUR_MS)
     return {
-      short: en ? `${hours} h` : `${hours} ч`,
-      full: `${hours} ${plural(hours, locale, en ? { one: 'hour', many: 'hours' } : { one: 'час', few: 'часа', many: 'часов' })} ${en ? 'ago' : 'назад'}`,
+      short: resolveText({ ru: `${hours} ч`, en: `${hours} h` }, locale),
+      full: `${hours} ${plural(hours, locale, HOUR_FORMS[locale])} ${resolveText(AGO, locale)}`,
     }
   }
 
   if (dayDiff === 1) {
-    const label = en ? 'yesterday' : 'вчера'
+    const label = resolveText(YESTERDAY, locale)
     return { short: label, full: label }
   }
 
   if (dayDiff > 1 && dayDiff < 7) {
     return {
-      short: en ? `${dayDiff} d.` : `${dayDiff} дн.`,
-      full: `${dayDiff} ${plural(dayDiff, locale, en ? { one: 'day', many: 'days' } : { one: 'день', few: 'дня', many: 'дней' })} ${en ? 'ago' : 'назад'}`,
+      short: resolveText({ ru: `${dayDiff} дн.`, en: `${dayDiff}d` }, locale),
+      full: `${dayDiff} ${plural(dayDiff, locale, DAY_FORMS[locale])} ${resolveText(AGO, locale)}`,
     }
   }
 
@@ -247,10 +279,10 @@ export function formatNoteTime(iso: string, locale: Locale, now: Date = new Date
   const dayDiff = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS)
 
   if (dayDiff === 0)
-    return `${locale === 'en' ? 'today' : 'сегодня'}, ${time}`
+    return `${resolveText(TODAY, locale)}, ${time}`
 
   if (dayDiff === 1)
-    return `${locale === 'en' ? 'yesterday' : 'вчера'}, ${time}`
+    return `${resolveText(YESTERDAY, locale)}, ${time}`
 
   return `${dayLabel(date, now, locale)}, ${time}`
 }

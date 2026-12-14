@@ -21,7 +21,7 @@ import { useSummaryFacets } from '../composables/use-summary-facets'
 import { useSummaryTasks } from '../composables/use-summary-tasks'
 import { useSummaryView } from '../composables/use-summary-view'
 import { useSummaryHost } from '../host'
-import { shownCount, TEXTS } from './summary-page.texts'
+import { newTaskHint, shownCount, TEXTS } from './summary-page.texts'
 
 /** Контекст вида: шлюз, навигатор, прокручиваемый контейнер, нарушенные файлы. */
 const host = useSummaryHost()
@@ -396,7 +396,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
       <p
         class="text-xs text-fg-3"
       >
-        {{ resolveText(TEXTS.newTaskHint, locale) }}
+        {{ newTaskHint(locale) }}
       </p>
     </template>
   </EmptyState>

@@ -5,11 +5,13 @@ import type TaskContextPlugin from '@/main'
 import type { TaskStatus } from '@/model'
 import { ItemView } from 'obsidian'
 import { readonly, ref } from 'vue'
+import { resolveText } from '@/model'
 import { SUMMARY_HOST_KEY } from '@/modules/summary/host'
 import SummaryPage from '@/modules/summary/pages/SummaryPage.vue'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { mountViewScreen } from './mount'
 import { SummaryViewModel } from './summary-view-model'
+import { TEXTS } from './summary-view.texts'
 import { VIEW_TYPE_SUMMARY } from './view-types'
 
 /** Каркас монтируется с широкой раскладкой выключенной: у сводки одна колонка (§2.2), раскладка §2.4 — только у страницы задачи. */
@@ -67,8 +69,9 @@ export class SummaryView extends ItemView {
   }
 
   override getDisplayText(): string {
-    // Префикс бренда не переводится (ADR 0008): подпись одна на оба языка.
-    return 'TaskContext: Summary'
+    // Префикс бренда не переводится (ADR 0008); подпись ставится при
+    // загрузке на языке Obsidian — таблица в соседнем `summary-view.texts.ts`.
+    return `TaskContext: ${resolveText(TEXTS.title, interfaceLocale())}`
   }
 
   override getIcon(): string {

@@ -33,7 +33,7 @@ export const MENU_TEXTS = {
 export const UNDO_TEXTS: BilingualText = { ru: 'Отменить', en: 'Undo' }
 
 /** Запасной текст ошибки перехода, которую причина не объяснила. */
-export const FAILED_TEXTS: BilingualText = { ru: 'Не удалось изменить статус', en: 'Failed to change the status' }
+export const FAILED_TEXTS: BilingualText = { ru: 'Не удалось изменить статус', en: 'Failed to change status' }
 
 /** Пункты меню «⋯» по статусу карточки (тикет #14): подписи на языке показа и виды переходов. */
 export function cardMenuItems(status: TaskStatus, locale: Locale): Array<{ kind: TransitionKind, label: string }> {

@@ -1,4 +1,5 @@
 import type { BilingualText, Locale } from '@/model'
+import { resolveText } from '@/model'
 
 /** Тексты фильтров сводки (§2.2 п. 4) на двух языках (ADR 0008). */
 export const TEXTS = {
@@ -16,5 +17,5 @@ export const TEXTS = {
 
 /** Кнопка спрятанных тегов: «+ ещё N» / «+ N more». */
 export function moreTags(hidden: number, locale: Locale): string {
-  return locale === 'en' ? `+ ${hidden} more` : `+ ещё ${hidden}`
+  return resolveText({ ru: `+ ещё ${hidden}`, en: `+ ${hidden} more` }, locale)
 }
