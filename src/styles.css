@@ -166,6 +166,16 @@
     border: 0 solid;
   }
 
+  /* Текст корневого элемента — токен дизайна, а не унаследованный цвет
+     интерфейса Obsidian (тема меняет --text-normal). */
+  :scope {
+    color: var(--foreground);
+  }
+
+  /* Заголовки Obsidian красит и выравнивает глобально (h1, .markdown-rendered h1
+     { color: var(--h1-color); line-height; letter-spacing; font-size }) — тема
+     задаёт «радугу». Сброс возвращает наследование; размер, вес и интервал
+     заголовкам дают утилиты компонентов. */
   h1,
   h2,
   h3,
@@ -173,8 +183,18 @@
   h5,
   h6 {
     margin: 0;
-    font-size: inherit;
-    font-weight: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+  }
+
+  /* `b, strong { color: var(--bold-color) }`, `i, em { color: var(--italic-color) }`:
+     цвет — наследуется, вес и курсив остаются браузерными. */
+  b,
+  strong,
+  i,
+  em {
+    color: inherit;
   }
 
   p,
@@ -282,6 +302,23 @@
     appearance: none;
   }
 
+  /* Поля с атрибутом type Obsidian красит правилом `input[type="text"] { color:
+     var(--text-normal) }` (0,1,1) — цвет текста в них наследуется; утилиты
+     текста (0,2,0) это перекрывают. */
+  input:is(
+    [type='text'],
+    [type='search'],
+    [type='email'],
+    [type='password'],
+    [type='number'],
+    [type='url'],
+    [type='tel'],
+    [type='date'],
+    [type='datetime-local']
+  ) {
+    color: inherit;
+  }
+
   kbd {
     padding: 0;
     color: inherit;
@@ -294,8 +331,10 @@
     resize: vertical;
   }
 
-  input::placeholder,
-  textarea::placeholder {
+  /* `:scope` добирает специфичности до правил тем (`.theme-dark input::placeholder`,
+     0,1,2): цвет плейсхолдера — половина текста поля, как в preflight. */
+  :scope input::placeholder,
+  :scope textarea::placeholder {
     opacity: 1;
     color: color-mix(in oklab, currentColor 50%, transparent);
   }
@@ -325,6 +364,14 @@
     outline-offset: 2px;
     box-shadow: none;
   }
+}
 
+/* Утилиты — вложены в корневой класс, а не в @scope: так каждая получает
+   специфичность (0,2,0) и перебивает неслоёные правила Obsidian и тем с
+   атрибутами и состояниями — `input[type="text"]`, `button:hover` (0,1,1), —
+   которым утилита в @scope (0,1,0) проигрывала. Инлайн-стили компонентов
+   по-прежнему сильнее утилит: `!important` не используется. Сброс выше
+   остаётся на селекторах из элементов (0,0,1) — утилиты его перебивают. */
+.taskcontext {
   @tailwind utilities;
 }
