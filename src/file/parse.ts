@@ -699,7 +699,8 @@ function assembleTask(props: TaskProperties, body: RawTaskBody, title: string, t
     steps_done: steps.filter(step => step.done).length,
     open_questions: body.questions.filter(question => question.resolved_at === null).length,
     steps,
-    plan: body.plan.map((item, position) => ({ id: item.id!, text: item.text, position })),
+    // Позиция — с единицы, как в модели (@/model) и операциях домена; файл её не хранит.
+    plan: body.plan.map((item, position) => ({ id: item.id!, text: item.text, position: position + 1 })),
     notes: body.notes.map(note => ({
       id: note.id!,
       text: note.text,

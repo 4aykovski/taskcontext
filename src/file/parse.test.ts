@@ -122,7 +122,7 @@ describe('parseTaskFile — пример ADR 0009', () => {
       return
     expect(result.task.steps.every(step => step.task_id === result.task.id)).toBe(true)
     expect(result.task.plan).toEqual([
-      { id: '01JHF3K5ZQ8WV0N7M2X4C9BT00', text: 'Проверить с экранным диктором', position: 0 },
+      { id: '01JHF3K5ZQ8WV0N7M2X4C9BT00', text: 'Проверить с экранным диктором', position: 1 },
     ])
     expect(result.task.notes).toEqual([
       {

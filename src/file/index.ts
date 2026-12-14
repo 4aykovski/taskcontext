@@ -17,6 +17,7 @@
  * до секунды (`2026-12-14T09:41:00Z`); той же формы держатся часы шлюза.
  */
 
+export { MARKER_KEY, MARKER_VALUE } from './frontmatter'
 export { isTaskId, parseTaskFile, SECTION_NAMES } from './parse'
 export type { FileProblem, FileProblemPlace, ParsedTaskFile, SectionName } from './parse'
 export { serializeTaskFile } from './serialize'

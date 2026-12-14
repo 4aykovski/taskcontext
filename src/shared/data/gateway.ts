@@ -1,0 +1,472 @@
+import type { TaskStorage } from './storage'
+import type { BrokenTaskItem, SearchResult, StepAdvanceResult, StepUndoAdvanceResult, TaskFacets, TaskList, TaskListParams, TaskSearchParams, TaskSort, TaskStatusCounts } from './types'
+import type { DomainDeps } from '@/domain'
+import type { FileProblem } from '@/file'
+import type { Link, Note, PlanItem, Question, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
+import {
+  addFirstStep,
+  advanceStep,
+  archiveTask,
+  completeTask,
+  createLink,
+  createNote,
+  createPlanItem,
+  createQuestion,
+  createTask as createTaskDomain,
+  deleteLink,
+  deleteNote,
+  deletePlanItem,
+  deleteQuestion,
+  reopenQuestion,
+  reopenTask,
+  resolveQuestion,
+  unarchiveTask,
+  undoAdvanceStep,
+  updateNote,
+  updatePlanItem,
+  updateStep,
+  updateTask as updateTaskDomain,
+} from '@/domain'
+import { parseTaskFile, serializeTaskFile } from '@/file'
+import { NotFoundError } from '@/model'
+import { sanitizeFileName, uniqueFileName } from './naming'
+import { buildFacets, buildListPage, buildStatusCounts, searchCards, splitSearchWords } from './query'
+import { baseName, joinPath, parentPath } from './storage'
+import { TaskIndex } from './task-index'
+
+/**
+ * Шлюз задач (ADR 0001: единственное место, через которое интерфейс ходит
+ * к данным) — сигнатуры функций прежнего шлюза поверх `@/file` и `@/domain`
+ * (контракт C4). Одна операция — один атомарный `process` файла задачи:
+ * прочитать, проверить разбор, применить доменную операцию с инжектированными
+ * часами и генератором ULID, записать через сериализатор. Часы и
+ * генератор — настоящие, из зависимостей плагина; папка новых задач
+ * читается у зависимостей на каждом создании, поэтому смена настройки
+ * действует без пересборки шлюза.
+ */
+
+/** Ошибка записи в нарушенную задачу: интерфейс ветвится по типу и показывает перечень проблем. */
+export class BrokenTaskError extends Error {
+  /** Путь файла с нарушенной структурой. */
+  readonly path: string
+  /** Название — имя файла. */
+  readonly title: string
+  /** id из свойств; null, когда id не читается. */
+  readonly id: string | null
+  /** Перечень проблем файла, включая повтор id. */
+  readonly problems: FileProblem[]
+
+  constructor(item: BrokenTaskItem) {
+    super(`data: task file is broken — ${item.path}`)
+    this.name = 'BrokenTaskError'
+    this.path = item.path
+    this.title = item.title
+    this.id = item.id
+    this.problems = item.problems
+  }
+}
+
+/** Зависимости шлюза: хранилище, настоящие часы, генератор ULID и папка новых задач. */
+export interface TaskGatewayDeps {
+  storage: TaskStorage
+  /** Текущий момент — строка ISO 8601 UTC (`formatTimestamp(new Date())`). */
+  now: () => string
+  /** Новый ULID в верхнем регистре. */
+  nextId: () => string
+  /** Папка для новых файлов: читается на каждом создании задачи. */
+  getTasksFolder: () => string
+}
+
+/**
+ * Подписка на документ задачи. Обратный вызов получает новый документ при
+ * каждой перемене его записи в индексе:
+ *
+ * - запись через шлюз или правка файла руками в режиме markdown — документ;
+ * - переименование файла — подписка следует за id: документ с новым
+ *   названием (название — имя файла);
+ * - файл сломан руками, удалён или его id продублирован другим файлом —
+ *   `null`; вид перечитывает `getTask(id)` и ветвится по
+ *   `BrokenTaskError`/`NotFoundError`. Если файл вернётся (починка руками,
+ *   появление файла с тем же id), вызовы с документом возобновятся.
+ *
+ * Немедленного вызова при подписке нет — только по факту изменения.
+ */
+export type TaskSubscriber = (task: Task | null) => void
+
+/** Поверхность шлюза задач: те же имена, параметры и типы, что у прежнего шлюза. */
+export interface TaskGateway {
+  getTask: (id: string) => Promise<Task>
+  createTask: (body: TaskCreateRequest) => Promise<Task>
+  updateTask: (id: string, body: TaskUpdateRequest) => Promise<Task>
+  listTasks: (params?: TaskListParams) => Promise<TaskList>
+  getTaskFacets: (params?: { status?: TaskStatus }) => Promise<TaskFacets>
+  getTaskCounts: () => Promise<TaskStatusCounts>
+  searchTasks: (params: TaskSearchParams) => Promise<SearchResult>
+  createStep: (taskId: string, title: string) => Promise<Step>
+  advanceStep: (taskId: string, stepId: string, nextTitle: string) => Promise<StepAdvanceResult>
+  undoAdvanceStep: (taskId: string, stepId: string) => Promise<StepUndoAdvanceResult>
+  updateStep: (taskId: string, stepId: string, body: TaskStepUpdateRequest) => Promise<Step>
+  createNote: (taskId: string, text: string) => Promise<Note>
+  updateNote: (taskId: string, noteId: string, text: string) => Promise<Note>
+  deleteNote: (taskId: string, noteId: string) => Promise<void>
+  createQuestion: (taskId: string, text: string) => Promise<Question>
+  resolveQuestion: (taskId: string, questionId: string) => Promise<Question>
+  reopenQuestion: (taskId: string, questionId: string) => Promise<Question>
+  deleteQuestion: (taskId: string, questionId: string) => Promise<void>
+  createLink: (taskId: string, body: TaskLinkCreateRequest) => Promise<Link>
+  deleteLink: (taskId: string, linkId: string) => Promise<void>
+  createPlanItem: (taskId: string, text: string) => Promise<PlanItem>
+  updatePlanItem: (taskId: string, itemId: string, text: string) => Promise<PlanItem>
+  deletePlanItem: (taskId: string, itemId: string) => Promise<void>
+  completeTask: (id: string) => Promise<Task>
+  reopenTask: (id: string) => Promise<Task>
+  archiveTask: (id: string) => Promise<Task>
+  unarchiveTask: (id: string) => Promise<Task>
+  subscribe: (taskId: string, callback: TaskSubscriber) => () => void
+  /** Нарушенные файлы индекса — с перечнем проблем, для пометки в сводке. */
+  listBrokenTasks: () => BrokenTaskItem[]
+  /** Отписка от событий хранилища — настоящий `onunload` плагина. */
+  dispose: () => void
+}
+
+const NOT_FOUND = 'Задача не найдена'
+
+const TASK_STATUSES: readonly TaskStatus[] = ['active', 'completed', 'archived']
+const TASK_SORTS: readonly TaskSort[] = ['updated', 'deadline']
+
+const LIST_DEFAULTS = { status: 'active', sort: 'updated', page: 1, limit: 50 } as const
+const SEARCH_DEFAULT_LIMIT = 8
+const LIMIT_MAX = 50
+const QUERY_MAX_RUNES = 200
+
+/** Правило запроса вне своих границ — не карта полей, а плоская ошибка (как ErrInvalidQuery в Go). */
+function invalidQuery(): Error {
+  return new Error('tasks: invalid query')
+}
+
+/** Документ из результата операции домена: у результата всегда есть документ задачи. */
+function docOf(result: Task | { task: Task }): Task {
+  return 'task' in result ? result.task : result
+}
+
+export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGateway> {
+  const domain: DomainDeps = { now: deps.now, nextId: deps.nextId }
+  const index = new TaskIndex(deps.storage)
+  const subscribers = new Map<string, Set<TaskSubscriber>>()
+
+  /** Будит подписчиков затронутых id: документ или null по текущему состоянию индекса. */
+  function notify(ids: string[]): void {
+    for (const id of ids) {
+      const set = subscribers.get(id)
+      if (set === undefined) {
+        continue
+      }
+      const doc = index.task(id)
+      for (const callback of [...set]) {
+        callback(doc)
+      }
+    }
+  }
+
+  /** Перечитывает путь и будит подписчиков. Обрыв события (например, ошибка чтения) не рушит рассылку — следующим событием или пересборкой индекс догонит. */
+  function resync(path: string): Promise<void> {
+    return index.sync(path).then(notify)
+  }
+
+  // Обработчики отдают обещание: хранилище, которое умеет ждать (память в
+  // тестах), разрешает операцию после догрузки; живой Obsidian — нет, там
+  // догрузка ведёт себя как обычно.
+  const offStorage = deps.storage.subscribe({
+    created: path => resync(path).catch(() => {}),
+    modified: path => resync(path).catch(() => {}),
+    deleted: (path) => {
+      notify(index.forget(path))
+    },
+    renamed: (path, oldPath) => {
+      const affected = index.forget(oldPath)
+      return index.sync(path).then(ids => notify([...affected, ...ids])).catch(() => {})
+    },
+    metadataChanged: path => resync(path).catch(() => {}),
+    metadataResolved: () => index.rebuildAll().then(notify).catch(() => {}),
+  })
+
+  // Первый скан: в памяти хранилище готово сразу, в Obsidian кэш метаданных
+  // может быть холодным — тогда наполнит событие metadataResolved.
+  await index.rebuildAll()
+
+  const siblingsOf = (folder: string, exceptPath?: string): string[] =>
+    deps.storage.listMarkdownFiles()
+      .filter(path => parentPath(path) === folder && path !== exceptPath)
+      .map(baseName)
+
+  const uniquePath = (folder: string, title: string, fallbackName: string, exceptPath?: string): string =>
+    joinPath(folder, uniqueFileName(sanitizeFileName(title, fallbackName), new Set(siblingsOf(folder, exceptPath))))
+
+  /**
+   * Одна операция — один `process`: разбор свежего текста, сломанный файл
+   * закрывает запись ошибкой `BrokenTaskError`, доменная операция, сериализация.
+   * После записи индекс перечитывает файл и подписчики получают документ.
+   */
+  async function mutate<R extends Task | { task: Task }>(taskId: string, operation: (task: Task) => R): Promise<{ value: R, doc: Task }> {
+    const broken = index.brokenItem(taskId)
+    if (broken !== null) {
+      throw new BrokenTaskError(broken)
+    }
+
+    const path = index.pathOf(taskId)
+    if (path === null) {
+      throw new NotFoundError(NOT_FOUND)
+    }
+
+    let value: R | undefined
+    await deps.storage.process(path, (source) => {
+      const parsed = parseTaskFile(source, path)
+      if (parsed.broken) {
+        throw new BrokenTaskError({ path, title: parsed.title, id: parsed.id, problems: parsed.problems })
+      }
+      const result = operation(parsed.task)
+      value = result
+      return serializeTaskFile(docOf(result), source)
+    })
+
+    notify(await index.sync(path))
+
+    const doc = index.task(taskId)
+    if (doc === null) {
+      throw new NotFoundError(NOT_FOUND)
+    }
+    return { value: value as R, doc }
+  }
+
+  async function requireDoc(taskId: string): Promise<Task> {
+    const doc = index.task(taskId)
+    if (doc !== null) {
+      return doc
+    }
+    const broken = index.brokenItem(taskId)
+    if (broken !== null) {
+      throw new BrokenTaskError(broken)
+    }
+    throw new NotFoundError(NOT_FOUND)
+  }
+
+  const gateway: TaskGateway = {
+    async getTask(id) {
+      return requireDoc(id)
+    },
+
+    async createTask(body) {
+      // Валидация заявки — доменная: ValidationError с картой полей уходит наружу.
+      const doc = createTaskDomain(body, domain)
+
+      const folder = deps.getTasksFolder()
+      const path = uniquePath(folder, doc.title, doc.id)
+      await deps.storage.create(path, serializeTaskFile(doc, ''))
+      await index.sync(path)
+
+      // Название — имя файла: замена символов и суффикс могут поправить его.
+      return index.task(doc.id) ?? doc
+    },
+
+    async updateTask(id, body) {
+      // Название живёт в документе операции: у перечитанного файла оно ещё по
+      // старому пути. Целевое имя ищем без самого файла — иначе файл «занято
+      // сам собой» и получает суффикс.
+      const { value } = await mutate(id, task => updateTaskDomain(task, body, domain))
+
+      // Событие rename переставит индекс; здесь переставляем сразу — возврат
+      // и подписчики не зависят от очереди событий.
+      const path = index.pathOf(id)
+      if (path !== null) {
+        const wanted = uniquePath(parentPath(path), value.title, value.id, path)
+        if (wanted !== path) {
+          const affected = index.forget(path)
+          await deps.storage.rename(path, wanted)
+          notify([...affected, ...await index.sync(wanted)])
+        }
+      }
+
+      return requireDoc(id)
+    },
+
+    async listTasks(params = {}) {
+      const query = {
+        status: params.status ?? LIST_DEFAULTS.status,
+        sort: params.sort ?? LIST_DEFAULTS.sort,
+        page: params.page ?? LIST_DEFAULTS.page,
+        limit: params.limit ?? LIST_DEFAULTS.limit,
+        category: params.category,
+        tag: params.tag,
+      }
+      if (!TASK_STATUSES.includes(query.status) || !TASK_SORTS.includes(query.sort) || query.page < 1 || query.limit < 1 || query.limit > LIMIT_MAX) {
+        throw invalidQuery()
+      }
+
+      return buildListPage(index.allTasks(), query)
+    },
+
+    async getTaskFacets(params = {}) {
+      const status = params.status
+      if (status !== undefined && !TASK_STATUSES.includes(status)) {
+        throw invalidQuery()
+      }
+
+      return buildFacets(index.allTasks(), status ?? null)
+    },
+
+    async getTaskCounts() {
+      return buildStatusCounts(index.allTasks())
+    },
+
+    async searchTasks(params) {
+      const limit = params.limit ?? SEARCH_DEFAULT_LIMIT
+      if (limit < 1 || limit > LIMIT_MAX) {
+        throw invalidQuery()
+      }
+      const runes = [...params.q].length
+      const words = splitSearchWords(params.q)
+      if (runes < 1 || runes > QUERY_MAX_RUNES || words.length === 0) {
+        throw invalidQuery()
+      }
+
+      return { items: searchCards(index.allTasks(), words, limit) }
+    },
+
+    async createStep(taskId, title) {
+      const { value } = await mutate(taskId, task => addFirstStep(task, { title }, domain))
+      return value.step
+    },
+
+    async advanceStep(taskId, stepId, nextTitle) {
+      const { value } = await mutate(taskId, task => advanceStep(task, stepId, { next_title: nextTitle }, domain))
+      return { done: value.done, next: value.next }
+    },
+
+    async undoAdvanceStep(taskId, stepId) {
+      const { value } = await mutate(taskId, task => undoAdvanceStep(task, stepId, domain))
+      return { done: value.step }
+    },
+
+    async updateStep(taskId, stepId, body) {
+      const { value } = await mutate(taskId, task => updateStep(task, stepId, body, domain))
+      return value.step
+    },
+
+    async createNote(taskId, text) {
+      const { value } = await mutate(taskId, task => createNote(task, { text }, domain))
+      return value.note
+    },
+
+    async updateNote(taskId, noteId, text) {
+      const { value } = await mutate(taskId, task => updateNote(task, noteId, { text }, domain))
+      return value.note
+    },
+
+    async deleteNote(taskId, noteId) {
+      await mutate(taskId, task => deleteNote(task, noteId, domain))
+    },
+
+    async createQuestion(taskId, text) {
+      const { value } = await mutate(taskId, task => createQuestion(task, { text }, domain))
+      return value.question
+    },
+
+    async resolveQuestion(taskId, questionId) {
+      const { value } = await mutate(taskId, task => resolveQuestion(task, questionId, domain))
+      return value.question
+    },
+
+    async reopenQuestion(taskId, questionId) {
+      const { value } = await mutate(taskId, task => reopenQuestion(task, questionId, domain))
+      return value.question
+    },
+
+    async deleteQuestion(taskId, questionId) {
+      await mutate(taskId, task => deleteQuestion(task, questionId, domain))
+    },
+
+    async createLink(taskId, body) {
+      const { value } = await mutate(taskId, task => createLink(task, body, domain))
+      return value.link
+    },
+
+    async deleteLink(taskId, linkId) {
+      await mutate(taskId, task => deleteLink(task, linkId, domain))
+    },
+
+    async createPlanItem(taskId, text) {
+      const { value } = await mutate(taskId, task => createPlanItem(task, { text }, domain))
+      return value.item
+    },
+
+    async updatePlanItem(taskId, itemId, text) {
+      const { value } = await mutate(taskId, task => updatePlanItem(task, itemId, { text }, domain))
+      return value.item
+    },
+
+    async deletePlanItem(taskId, itemId) {
+      await mutate(taskId, task => deletePlanItem(task, itemId, domain))
+    },
+
+    async completeTask(id) {
+      const { doc } = await mutate(id, task => completeTask(task, domain))
+      return doc
+    },
+
+    async reopenTask(id) {
+      const { doc } = await mutate(id, task => reopenTask(task, domain))
+      return doc
+    },
+
+    async archiveTask(id) {
+      const { doc } = await mutate(id, task => archiveTask(task, domain))
+      return doc
+    },
+
+    async unarchiveTask(id) {
+      const { doc } = await mutate(id, task => unarchiveTask(task, domain))
+      return doc
+    },
+
+    subscribe(taskId, callback) {
+      // Одна и та же перемена может дойти до шлюза дважды — собственная
+      // запись и событие хранилища «modify»; документ у обоих один и тот же
+      // объект из индекса, повтор по объекту отсекается. Каждый null доходит
+      // всегда: «файл сломан» и «файл удалён» вид различает перечитыванием
+      // getTask, а не по числу null.
+      let last: Task | null | undefined
+      const deliver: TaskSubscriber = (doc) => {
+        if (doc !== null && doc === last) {
+          return
+        }
+        last = doc
+        callback(doc)
+      }
+
+      let set = subscribers.get(taskId)
+      if (set === undefined) {
+        set = new Set()
+        subscribers.set(taskId, set)
+      }
+      set.add(deliver)
+
+      return () => {
+        set.delete(deliver)
+        if (set.size === 0) {
+          subscribers.delete(taskId)
+        }
+      }
+    },
+
+    listBrokenTasks() {
+      return index.brokenItems()
+    },
+
+    dispose() {
+      offStorage()
+      subscribers.clear()
+    },
+  }
+
+  return gateway
+}
