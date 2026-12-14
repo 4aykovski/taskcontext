@@ -9,10 +9,12 @@
 @import 'tailwindcss/theme.css' theme(reference);
 @import 'tw-animate-css';
 
-/* Тема только тёмная (дизайн §1.2): тёмные значения живут на корневом
-   контейнере, отдельной светлой схемы нет — вариант dark оставлен для
-   утилит shadcn. */
-@custom-variant dark (&:is(.dark *));
+/* Вариант dark следует классу темы Obsidian, а не классу веб-оболочки:
+   Obsidian ставит `.theme-dark` на body, поэтому тёмные утилиты shadcn
+   переключаются вместе с темой vault. Значения токенов при этом
+   остаются тёмной темой дизайн-документа (§1.2), пока тикет 5.1 не
+   посадит их на переменные темы Obsidian. */
+@custom-variant dark (&:is(.theme-dark *));
 
 /* Маппинг токенов темы в утилиты Tailwind (дизайн §1.7). */
 @theme inline {
@@ -48,7 +50,6 @@
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);
   --color-warning: var(--warning);
-  --color-dot: var(--dot);
 
   /* Тень карточки в hover (дизайн §1.2) поверх дефолта Tailwind; токен
      дизайна зовётся --shadow-card, чтобы не пересекаться с переменной
@@ -100,13 +101,6 @@
     --focus-bg: #0c0c0d;
     --fg-2: #bfbfc7;
     --fg-3: #94949c;
-    /* Граф (дизайн §2.6, прототип `graph.js`): цвета рёбер и подписей,
-       которых нет в общей палитре. Обычная связь светлеет в подсветке и
-       приглушается вне неё собственной альфой; подпись задачи вне
-       подсветки светлее --fg-3. */
-    --graph-edge-relates: #e4e4e7;
-    --graph-edge-relates-dim: rgba(148, 148, 156, 0.42);
-    --graph-label-dim: #d4d4d8;
     --border-strong: #3f3f46;
     --border-ctrl: #787882;
     --on-accent: #09090b;
@@ -121,11 +115,9 @@
     /* Тень карточки в hover (дизайн §1.2). */
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
     --warning: #fbbf24;
-    --dot: #2e2e32;
 
-    /* Safe area мобильных клиентов Telegram: раскладка добавляет их к
-       полям. */
-    --safe-top: env(safe-area-inset-top, 0px);
+    /* Отступ safe area снизу (нижняя системная панель на мобильных):
+       раскладка добавляет его к полям; на десктопе равен нулю. */
     --safe-bottom: env(safe-area-inset-bottom, 0px);
   }
 }

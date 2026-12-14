@@ -48,7 +48,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         <PhX />
         <span
           class="sr-only"
-        >Close</span>
+        >Закрыть</span>
       </DialogClose>
     </DialogContent>
   </DialogPortal>

@@ -61,6 +61,13 @@ mock.module('obsidian', () => ({
 // первой загрузки ./main, который статически импортирует obsidian.
 const { default: TaskContextPlugin } = await import('./main')
 
+/** Создаёт экземпляр плагина и загружает его — начало каждого теста. */
+async function loadPlugin(): Promise<InstanceType<typeof TaskContextPlugin>> {
+  const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
+  await plugin.onload()
+  return plugin
+}
+
 beforeEach(() => {
   dataJson = null
   settingTabs.length = 0
@@ -68,8 +75,7 @@ beforeEach(() => {
 
 describe('TaskContextPlugin', () => {
   it('без data.json папка для новых задач — TaskContext/', async () => {
-    const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await plugin.onload()
+    const plugin = await loadPlugin()
 
     expect(plugin.settings.tasksFolder).toBe('TaskContext/')
   })
@@ -77,22 +83,19 @@ describe('TaskContextPlugin', () => {
   it('папка из data.json восстанавливается при загрузке', async () => {
     dataJson = { tasksFolder: 'Работа/Задачи' }
 
-    const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await plugin.onload()
+    const plugin = await loadPlugin()
 
     expect(plugin.settings.tasksFolder).toBe('Работа/Задачи')
   })
 
   it('onload регистрирует вкладку настроек', async () => {
-    const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await plugin.onload()
+    await loadPlugin()
 
     expect(settingTabs).toHaveLength(1)
   })
 
   it('введённая папка нормализуется и сохраняется в data.json', async () => {
-    const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await plugin.onload()
+    const plugin = await loadPlugin()
 
     await plugin.setTasksFolder('  Работа\\Задачи/ ')
 
@@ -101,8 +104,7 @@ describe('TaskContextPlugin', () => {
   })
 
   it('пустая папка — корень vault', async () => {
-    const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await plugin.onload()
+    const plugin = await loadPlugin()
 
     await plugin.setTasksFolder('   ')
 
@@ -111,12 +113,10 @@ describe('TaskContextPlugin', () => {
   })
 
   it('сохранённая папка читается обратно при перезагрузке плагина', async () => {
-    const plugin = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await plugin.onload()
+    const plugin = await loadPlugin()
     await plugin.setTasksFolder('Inbox/')
 
-    const reloaded = new TaskContextPlugin(FAKE_APP, FAKE_MANIFEST)
-    await reloaded.onload()
+    const reloaded = await loadPlugin()
 
     expect(reloaded.settings.tasksFolder).toBe('Inbox')
   })
