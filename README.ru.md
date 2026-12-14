@@ -32,6 +32,37 @@
 
 Решения записаны как ADR в [`docs/adr`](docs/adr).
 
+## Разработка
+
+Предпосылки: [bun](https://bun.sh) 1.3.14 (версия, закреплённая в CI) и [Obsidian](https://obsidian.md) 1.15.1 или новее для живых проверок.
+
+```bash
+bun install
+```
+
+### Цикл разработки
+
+1. `bun run build` — проверяет типы и собирает код в `dist/`.
+2. Скопируйте `main.js`, `manifest.json` и `styles.css` из `dist/` в `<vault>/.obsidian/plugins/taskcontext/`.
+3. Включите TaskContext в Obsidian (Настройки → Сторонние плагины); если плагин уже включён — выключите и включите снова или перезапустите приложение.
+4. Проверьте консоль разработчика на ошибки и предупреждения.
+
+### Сборка
+
+`bun run build` запускает `vue-tsc -b && vite build`: сначала проверка типов, затем сборка библиотеки Vite. В `dist/` попадают `main.js` (CommonJS; `obsidian`, Electron, встроенные модули Node и пакеты CodeMirror остаются external), `styles.css` (Tailwind v4 без preflight, стили ограничены корневым контейнером плагина) и `manifest.json`, скопированный из корня репозитория.
+
+### Тесты
+
+`bun run test` запускает файлы `*.test.ts`, которые лежат рядом с кодом (`bun test`).
+
+### Линт
+
+`bun run lint` запускает eslint, который заодно форматирует CSS, HTML и Markdown через prettier. `bun run lint:fix` применяет автоматические исправления.
+
+### Релиз
+
+Пуш тега `v*` запускает релизный workflow: он собирает плагин и публикует GitHub Release с `dist/main.js`, `dist/manifest.json` и `dist/styles.css` в asset'ах — тех трёх файлах, из которых Obsidian ставит плагин. Перед тегом обновите `version` в `manifest.json` и добавьте соответствие `"версия": "minAppVersion"` в `versions.json`; workflow сам `versions.json` не трогает.
+
 ## Лицензия
 
 [MIT](LICENSE)

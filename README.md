@@ -32,6 +32,37 @@ Tasks are plain Markdown files in your vault, marked with the `taskcontext: task
 
 Decisions are recorded as ADRs in [`docs/adr`](docs/adr).
 
+## Development
+
+Prerequisites: [bun](https://bun.sh) 1.3.14 (the version CI pins) and [Obsidian](https://obsidian.md) 1.15.1 or newer for live checks.
+
+```bash
+bun install
+```
+
+### Development cycle
+
+1. `bun run build` — type-checks the code and builds it into `dist/`.
+2. Copy `main.js`, `manifest.json` and `styles.css` from `dist/` into `<vault>/.obsidian/plugins/taskcontext/`.
+3. Enable TaskContext in Obsidian (Settings → Community plugins); if it is already enabled, disable and enable it again or restart the app.
+4. Check the developer console for errors and warnings.
+
+### Build
+
+`bun run build` runs `vue-tsc -b && vite build`: first the type check, then the Vite library build. `dist/` gets `main.js` (CommonJS; `obsidian`, Electron, Node built-ins and the CodeMirror packages stay external), `styles.css` (Tailwind v4 without preflight, scoped to the plugin's root container) and `manifest.json` copied from the repository root.
+
+### Tests
+
+`bun run test` runs the `*.test.ts` files that live next to the sources (`bun test`).
+
+### Lint
+
+`bun run lint` runs eslint, which also formats CSS, HTML and Markdown via prettier. `bun run lint:fix` applies the automatic fixes.
+
+### Release
+
+Pushing a `v*` tag runs the release workflow: it builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached — the three files Obsidian installs the plugin from. Before tagging, update `version` in `manifest.json` and add the `"version": "minAppVersion"` mapping to `versions.json`; the workflow does not touch `versions.json`.
+
 ## License
 
 [MIT](LICENSE)
