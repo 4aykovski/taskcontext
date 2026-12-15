@@ -72,8 +72,8 @@ bun install
 ### Release
 
 1. In one PR, bump `version` in `manifest.json` and `package.json`, put `"<version>": "<minAppVersion>"` into `versions.json`, write the `CHANGELOG.md` entry and update the status line in both READMEs — it names the current version. The release consistency test in `bun run test` fails when the version files drift apart.
-2. After the PR merges, push an annotated `vX.Y.Z` tag on the merge commit.
-3. The release workflow builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached and `CHANGELOG.md` as the release body.
+2. After the PR merges, push an annotated tag on the merge commit. The tag equals the manifest `version` verbatim — `X.Y.Z` without a `v` prefix; that is the tag the Obsidian directory looks for.
+3. The release workflow builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached and `CHANGELOG.md` as the release body; it fails before the build when the tag does not match the manifest version.
 
 ## License
 

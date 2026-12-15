@@ -81,8 +81,13 @@ describe('release', () => {
     const changelog = readFileSync(join(REPO_ROOT, 'CHANGELOG.md'), 'utf8')
 
     expect(changelog).toMatch(new RegExp(`^## \\[${version}\\]$`, 'm'))
+    // Ссылка на релиз — в обоих видах: `releases/tag/<версия>` и
+    // `releases/tag/v<версия>` (тикет #25). Запись 0.1.0 ссылается на
+    // уже существующий тег v0.1.0, дальнейшие записи — на теги без
+    // префикса: каталог Obsidian ищет релиз по тегу, дословно равному
+    // версии манифеста.
     expect(changelog).toMatch(
-      new RegExp(`^\\[${version}\\]: https://github\\.com/4aykovski/taskcontext/releases/tag/v${version}$`, 'm'),
+      new RegExp(`^\\[${version}\\]: https://github\\.com/4aykovski/taskcontext/releases/tag/(?:v)?${version}$`, 'm'),
     )
   })
 })
