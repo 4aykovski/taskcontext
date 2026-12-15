@@ -24,7 +24,7 @@ A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markd
 | Questions | Open questions, marked resolved once answered                       |
 | Relations | Links to other tasks: epic, blocked by, related                     |
 
-Tasks are collected in a summary grid with filters by category and tags, found through a command line and connected on the graph.
+Tasks are collected in a summary grid with filters by category and tags, found with Obsidian's quick switcher and search, and connected on the graph.
 
 ## Where the data lives
 
