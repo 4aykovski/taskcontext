@@ -6,15 +6,24 @@ import * as ts from 'typescript'
 /**
  * Guard-тест конвенции «Тексты интерфейса» (ADR 0008, тикет 5.2) по двум
  * осям. В `<template>` компонентов не бывает кириллицы; в `<script>` тех же
- * компонентов и в `.ts` под `src/modules` и `src/views` кириллицы нет в
- * строковых литералах — тексты двуязычные, из таблиц `TEXTS`. Комментарии
- * (HTML и JS) остаются по-русски: это внутренние документы репозитория.
- * `src/shared/ui` не обходится: там генератор shadcn-vue и единственный
- * текст — aria `Toast.vue`, его таблица — соседний `toast.texts.ts`.
+ * компонентов и во всех `.ts` под `src/` кириллицы нет в строковых
+ * литералах — тексты двуязычные, из таблиц `TEXTS`. Комментарии (HTML и JS)
+ * остаются по-русски: это внутренние документы репозитория.
+ *
+ * Обход — весь `src/`, без исключений по папкам. `src/shared/ui` тоже
+ * обходится: там код генератора shadcn-vue, но законной кириллицы в его
+ * компонентах нет и допущения для него не нужно — единственный текст,
+ * aria `Toast.vue`, живёт в соседнем `toast.texts.ts`.
  *
  * Проверку литералов делает парсер TypeScript: тесты и fixture-данные
- * (`*.test.ts`) не обходятся, аргументы `console.*` и сообщения `Error` —
- * dev-сообщения, интерфейсу не видны.
+ * (`*.test.ts`) не обходятся. Допущения по литералам — сами таблицы
+ * текстов (файлы `*.texts.ts`, `*errors.ts` и список ниже), данные задач
+ * в фикстурах, аргументы `console.*` и `new`-выражения классов ошибок,
+ * импортированных из `@/model` (`ValidationError` и соседи несут
+ * dev-текст нарушения, интерфейс показывает свою таблицу), — а также
+ * платформенный `new Error(...)`: dev-инвариант. Любая другая функция
+ * с именем на `Error` — например, `pushError('…')` — допущением не
+ * считается: это подпись интерфейса.
  */
 
 /** Страница задачи: пустой список держит тест на устаревшие допущения. */
@@ -25,20 +34,17 @@ const CYRILLIC = /[\u0400-\u04FF]/
 /** Корень теста — `src/`: обход идёт от него, пути в списках — без префикса. */
 const SRC_ROOT = import.meta.dir
 
-/** Все `.vue` вне `src/shared/ui`, пути относительно `src/`. */
+/** Все `.vue` под `src/`, пути относительно `src/`. */
 function vueFiles(): string[] {
   const files: string[] = []
 
   function walk(dir: string): void {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (path !== join(SRC_ROOT, 'shared/ui'))
-          walk(path)
-      }
-      else if (entry.name.endsWith('.vue')) {
+      if (entry.isDirectory())
+        walk(path)
+      else if (entry.name.endsWith('.vue'))
         files.push(path.slice(SRC_ROOT.length + 1))
-      }
     }
   }
 
@@ -46,9 +52,8 @@ function vueFiles(): string[] {
   return files.sort()
 }
 
-/** Все `.ts` под `src/modules` и `src/views` без тестов, пути относительно `src/`. */
+/** Все `.ts` под `src/` без тестов, пути относительно `src/`. */
 function tsModuleFiles(): string[] {
-  const roots = [join(SRC_ROOT, 'modules'), join(SRC_ROOT, 'views')]
   const files: string[] = []
 
   function walk(dir: string): void {
@@ -61,16 +66,14 @@ function tsModuleFiles(): string[] {
     }
   }
 
-  for (const root of roots)
-    walk(root)
-
+  walk(SRC_ROOT)
   return files.sort()
 }
 
 /**
  * Таблицы текстов вне `*.texts.ts`: поверхности без Obsidian держат таблицу
  * в своём файле (конвенция «Тексты интерфейса»); каждая — в тесте-обходе
- * `texts-registry.test.ts`. Список растёт вместе с `TABLES` там же.
+ * `texts-registry.test.ts`. Список растёт вместе с явным списком там же.
  */
 const TEXT_TABLE_FILES = [
   'file/texts.ts',
@@ -85,6 +88,8 @@ const TEXT_TABLE_FILES = [
   'modules/tasks/composables/steps-counter.ts',
   'modules/tasks/composables/task-transitions.ts',
   'modules/tasks/composables/use-step-draft.ts',
+  'shared/lib/calendar.ts',
+  'shared/lib/dates.ts',
 ] as const
 
 /** Данные задач в тестах — не интерфейс: названия и шаги правит пользователь. */
@@ -127,22 +132,50 @@ function isConsoleCall(node: ts.Node): boolean {
     && expression.expression.text === 'console'
 }
 
-/** Аргументы `Error` и его наследников — dev-инварианты, интерфейс их не показывает. */
-function isErrorCall(node: ts.Node): boolean {
-  if (!ts.isCallExpression(node) && !ts.isNewExpression(node))
+/** Имена, импортированные из `@/model`: там живут классы ошибок домена. */
+function modelImports(code: string): Set<string> {
+  const source = ts.createSourceFile('imports', code, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS)
+  const names = new Set<string>()
+
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
+      continue
+    if (statement.moduleSpecifier.text !== '@/model')
+      continue
+    const bindings = statement.importClause?.namedBindings
+    if (bindings !== undefined && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements)
+        names.add(element.name.text)
+    }
+  }
+
+  return names
+}
+
+/**
+ * Только `new`-выражения классов ошибок: доменных из `@/model`
+ * (`ValidationError`, `NotFoundError`, `ConflictError`) и платформенного
+ * `Error`. Простой вызов с именем на `Error` — подпись интерфейса.
+ */
+function isErrorConstruction(node: ts.Node, modelNames: Set<string>): boolean {
+  if (!ts.isNewExpression(node))
     return false
 
   const expression = node.expression
-  return ts.isIdentifier(expression) && expression.text.endsWith('Error')
+  if (!ts.isIdentifier(expression) || !expression.text.endsWith('Error'))
+    return false
+
+  return expression.text === 'Error' || modelNames.has(expression.text)
 }
 
 /** Кириллические литералы с номерами строк: dev-сообщения вычитаются. */
 function cyrillicLiterals(relative: string, code: string): string[] {
   const source = ts.createSourceFile(relative, code, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS)
+  const modelNames = modelImports(code)
   const found: string[] = []
 
   function visit(node: ts.Node, dev: boolean): void {
-    const inDevMessage = dev || isConsoleCall(node) || isErrorCall(node)
+    const inDevMessage = dev || isConsoleCall(node) || isErrorConstruction(node, modelNames)
 
     if (LITERAL_KINDS.has(node.kind)) {
       const text = (node as ts.StringLiteral).text
@@ -177,7 +210,7 @@ describe('guard — в шаблонах компонентов нет кирил
     }
   })
 
-  it('вне допущений кириллицы в `<template>` нет', () => {
+  it('вне допущений кириллицы в `<template>` нет — включая `src/shared/ui`', () => {
     const offenders = vueFiles()
       .filter(relative => !(PENDING_TASK_PAGE as readonly string[]).includes(relative))
       .filter(relative => templateCyrillic(relative) !== null)
@@ -187,7 +220,7 @@ describe('guard — в шаблонах компонентов нет кирил
 })
 
 describe('guard — в литералах `<script>` и `.ts` нет кириллицы (тексты двуязычные, ADR 0008)', () => {
-  it('в `<script>` компонентов и модулях `src/modules`/`src/views` литералы двуязычные', () => {
+  it('в `<script>` компонентов и во всех модулях `src/` литералы двуязычные', () => {
     const offenders: string[] = []
 
     for (const relative of vueFiles()) {
@@ -200,5 +233,16 @@ describe('guard — в литералах `<script>` и `.ts` нет кирил�
     }
 
     expect(offenders).toEqual([])
+  })
+
+  it('обход накрывает весь `src/`, а не только модули и виды', () => {
+    const relatives = [...vueFiles(), ...tsModuleFiles()]
+
+    expect(relatives.some(relative => relative.startsWith('shared/ui/'))).toBe(true)
+    expect(relatives).toContain('navigation/commands.ts')
+    expect(relatives).toContain('hotkeys/listener.ts')
+    expect(relatives).toContain('main.ts')
+    expect(relatives).toContain('settings-tab.ts')
+    expect(relatives).toContain('shared/lib/dates.ts')
   })
 })
