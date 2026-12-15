@@ -389,6 +389,25 @@ describe('обратные рёбра и карточки', () => {
     expect(doc.relations[0]!.other?.id).toBe(epic.id)
   })
 
+  it('цель, переименованная руками в название с решёткой, читается как пропавший сосед', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { epic, task } = await threeTasks(gateway)
+
+    await gateway.createRelation(task.id, { target_id: epic.id, type: 'epic' })
+    // Руки в vault: имя с `#` не является целью wikilink — `#` читается
+    // подзаголовком (ADR 0010), ссылка на задачу не разрешается.
+    await storage.rename(`Задачи/${epic.title}.md`, 'Задачи/Эпик запуска#переделан.md')
+
+    const doc = await gateway.getTask(task.id)
+    expect(doc.relations).toHaveLength(1)
+    expect(doc.relations[0]!.other).toBeNull()
+
+    // Правило названия отвергает `#` при чтении: файл числится нарушенным.
+    const broken = gateway.listBrokenTasks()
+    expect(broken).toHaveLength(1)
+    expect(broken[0]!.id).toBe(epic.id)
+  })
+
   it('после удаления цели карточка пуста, ребро живёт и удаляется', async () => {
     const { storage, gateway } = await makeWorld()
     const { epic, task } = await threeTasks(gateway)

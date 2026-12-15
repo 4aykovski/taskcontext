@@ -70,7 +70,10 @@ export function titleRule(value: string): BilingualText | null {
   if (trimmed === '') {
     return broken('title_required')
   }
-  return runes(trimmed) > LIMITS.title ? broken('title_max') : null
+  if (runes(trimmed) > LIMITS.title) {
+    return broken('title_max')
+  }
+  return TITLE_FORBIDDEN.test(trimmed) ? broken('title_characters') : null
 }
 
 /** Фокус задачи, до 2000: пустой законен. */

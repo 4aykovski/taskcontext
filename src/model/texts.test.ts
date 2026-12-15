@@ -38,6 +38,7 @@ describe('FIELD_RULE_TEXTS — тексты правил полей', () => {
       'tag_required',
       'tags_max',
       'tags_unique',
+      'title_characters',
       'title_max',
       'title_required',
     ])
