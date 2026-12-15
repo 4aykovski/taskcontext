@@ -71,7 +71,7 @@ bun install
 
 ### Релиз
 
-1. Одним PR поднимите `version` в `manifest.json` и `package.json`, положите в `versions.json` соответствие `"версия": "minAppVersion"` — `"0.1.0": "1.15.1"` — и запишите запись в `CHANGELOG.md`. Тест согласованности релиза в `bun run test` падает, если файлы расходятся.
+1. Одним PR поднимите `version` в `manifest.json` и `package.json`, положите в `versions.json` соответствие `"<версия>": "<минимальная версия Obsidian>"`, напишите запись в `CHANGELOG.md` и обновите строку статуса в обоих README — она называет текущую версию. Тест согласованности релиза в `bun run test` падает, если файлы версии расходятся.
 2. После мержа PR поставьте аннотированный тег `vX.Y.Z` на коммит мержа.
 3. Релизный workflow соберёт плагин и опубликует GitHub Release с `dist/main.js`, `dist/manifest.json` и `dist/styles.css` в asset'ах и телом из `CHANGELOG.md`.
 

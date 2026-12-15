@@ -71,7 +71,7 @@ bun install
 
 ### Release
 
-1. In one PR, bump `version` in `manifest.json` and `package.json`, put `"0.1.0": "1.15.1"` — the new `"version": "minAppVersion"` mapping — into `versions.json` and write the `CHANGELOG.md` entry. The release consistency test in `bun run test` fails when any of these drifts apart.
+1. In one PR, bump `version` in `manifest.json` and `package.json`, put `"<version>": "<minAppVersion>"` into `versions.json`, write the `CHANGELOG.md` entry and update the status line in both READMEs — it names the current version. The release consistency test in `bun run test` fails when the version files drift apart.
 2. After the PR merges, push an annotated `vX.Y.Z` tag on the merge commit.
 3. The release workflow builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached and `CHANGELOG.md` as the release body.
 

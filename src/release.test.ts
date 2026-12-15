@@ -25,45 +25,59 @@ function readJson(name: string): unknown {
   return JSON.parse(readFileSync(join(REPO_ROOT, name), 'utf8'))
 }
 
-/** Числовой порядок «мажор.минор.патч» — ключи карты версий растут строго. */
+const MANIFEST = readJson('manifest.json') as Manifest
+const VERSIONS = readJson('versions.json') as Record<string, string>
+
+/**
+ * Числовой порядок «мажор.минор.патч» — ключи карты версий растут строго;
+ * при равных числах версия с пре-релизом младше релиза (SemVer 2.0.0,
+ * пре-релиз в сравнении не разбирается).
+ */
 function versionLess(a: string, b: string): boolean {
-  const [am, an, ap] = a.split('.').map(Number)
-  const [bm, bn, bp] = b.split('.').map(Number)
-  return am !== bm ? am < bm : an !== bn ? an < bn : ap < bp
+  const [am, an, ap] = (a.split('-')[0] ?? a).split('.').map(Number)
+  const [bm, bn, bp] = (b.split('-')[0] ?? b).split('.').map(Number)
+  if (am !== bm)
+    return am < bm
+  if (an !== bn)
+    return an < bn
+  if (ap !== bp)
+    return ap < bp
+  return a.includes('-') && !b.includes('-')
 }
 
 describe('release', () => {
   it('manifest.json несёт корректный semver, package.json — ту же версию', () => {
-    const manifest = readJson('manifest.json') as Manifest
     const pkg = readJson('package.json') as { version: string }
 
-    expect(SEMVER.test(manifest.version)).toBe(true)
-    expect(pkg.version).toBe(manifest.version)
+    expect(SEMVER.test(MANIFEST.version)).toBe(true)
+    expect(pkg.version).toBe(MANIFEST.version)
   })
 
-  it('versions.json: последний ключ — версия манифеста, ключи по возрастанию', () => {
-    const manifest = readJson('manifest.json') as Manifest
-    const versions = readJson('versions.json') as Record<string, string>
-    const keys = Object.keys(versions)
+  it('versions.json: ключи — semver, последний — версия манифеста, по возрастанию', () => {
+    const keys = Object.keys(VERSIONS)
 
     expect(keys.length).toBeGreaterThan(0)
+    for (const key of keys) {
+      expect(SEMVER.test(key)).toBe(true)
+    }
     for (let i = 1; i < keys.length; i++) {
       expect(versionLess(keys[i - 1], keys[i])).toBe(true)
     }
-    expect(keys.at(-1)).toBe(manifest.version)
+    expect(keys.at(-1)).toBe(MANIFEST.version)
+  })
+
+  it('версия с пре-релизом при равных числах младше релиза', () => {
+    expect(versionLess('1.0.0-beta.1', '1.0.0')).toBe(true)
   })
 
   it('versions.json: значение последнего ключа — minAppVersion манифеста', () => {
-    const manifest = readJson('manifest.json') as Manifest
-    const versions = readJson('versions.json') as Record<string, string>
-    const latest = Object.keys(versions).at(-1)
+    const latest = Object.keys(VERSIONS).at(-1)
 
-    expect(versions[latest ?? '']).toBe(manifest.minAppVersion)
+    expect(VERSIONS[latest ?? '']).toBe(MANIFEST.minAppVersion)
   })
 
   it('CHANGELOG.md: запись версии манифеста и ссылка на её релиз', () => {
-    const manifest = readJson('manifest.json') as Manifest
-    const version = manifest.version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const version = MANIFEST.version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const changelog = readFileSync(join(REPO_ROOT, 'CHANGELOG.md'), 'utf8')
 
     expect(changelog).toMatch(new RegExp(`^## \\[${version}\\]$`, 'm'))
