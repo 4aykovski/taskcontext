@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - This release exists to submit TaskContext to the Obsidian Community directory. No features were added: compared to `0.1.0`, only the description and the release infrastructure change.
 - The README describes how TaskContext differs from similar plugins, and its status line names this version; `manifest.json` now carries `authorUrl`.
-- Release tags drop the `v` prefix, and the release workflow checks the tag against the manifest `version` before building (#25); the workflow's actions are updated to their current versions.
+- Release tags drop the `v` prefix, and the release workflow checks the tag against the manifest `version` before building (#25); the actions in both workflows are updated to their current versions.
 
 ## [0.1.0]
 

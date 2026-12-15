@@ -34,7 +34,7 @@ Tasks are collected in a summary grid with filters by category and tags, found w
 
 [Kanban](https://github.com/community-archive/obsidian-kanban) creates Kanban boards backed by Markdown files.
 
-TaskContext keeps a task as a note of a fixed structure that the plugin owns: the goal (focus), the chain of steps, a plan, notes, links, open questions and `[[wikilink]]` relations in properties. A step counts as done only when the next one is named. There are no dates, recurring schedules or time tracking — TaskContext is built for a different class of tasks.
+TaskContext keeps a task as a note of a fixed structure that the plugin owns: the goal (focus), the chain of steps, a plan, notes, links, open questions and `[[wikilink]]` relations in properties. A step counts as done only when the next one is named. Apart from an optional deadline, there are no dates, recurring schedules or time tracking — TaskContext is built for a different class of tasks.
 
 ## Where the data lives
 
