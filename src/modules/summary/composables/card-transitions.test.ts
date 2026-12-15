@@ -9,15 +9,19 @@ beforeEach(() => {
 
 describe('cardMenuItems — пункты меню «⋯» по статусу', () => {
   it('в работе: «Завершить» и «Архивировать»', () => {
-    expect(cardMenuItems('active').map(item => item.kind)).toEqual(['complete', 'archive'])
+    expect(cardMenuItems('active', 'ru').map(item => item.kind)).toEqual(['complete', 'archive'])
+    expect(cardMenuItems('active', 'ru').map(item => item.label)).toEqual(['Завершить', 'Архивировать'])
+    expect(cardMenuItems('active', 'en').map(item => item.label)).toEqual(['Complete', 'Archive'])
   })
 
   it('завершена: «Вернуть в работу» и «Архивировать»', () => {
-    expect(cardMenuItems('completed').map(item => item.kind)).toEqual(['reopen', 'archive'])
+    expect(cardMenuItems('completed', 'ru').map(item => item.kind)).toEqual(['reopen', 'archive'])
+    expect(cardMenuItems('completed', 'en').map(item => item.label)).toEqual(['Reopen', 'Archive'])
   })
 
   it('в архиве: «Разархивировать»', () => {
-    expect(cardMenuItems('archived').map(item => item.kind)).toEqual(['unarchive'])
+    expect(cardMenuItems('archived', 'ru').map(item => item.kind)).toEqual(['unarchive'])
+    expect(cardMenuItems('archived', 'en').map(item => item.label)).toEqual(['Unarchive'])
   })
 })
 

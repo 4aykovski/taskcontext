@@ -4,9 +4,10 @@ import type { Task, TaskStatus } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
 import { ref, shallowRef } from 'vue'
+import { FAILED_TEXTS as CARD_FAILED_TEXTS, TRANSITIONS as CARD_TRANSITIONS, UNDO_TEXTS as CARD_UNDO_TEXTS } from '@/modules/summary/composables/card-transitions'
 import { hideToast, useToast } from '@/shared/ui/toast'
 import { taskFixture } from './task-fixture'
-import { createTaskTransitions, mainTransitionEvent } from './task-transitions'
+import { createTaskTransitions, FAILED_TEXTS, mainTransitionEvent, TRANSITIONS, UNDO_TEXTS } from './task-transitions'
 
 // Шлюз подменяется объектом: потоки получают его через host.gateway —
 // тот же шов, что у страницы.
@@ -25,6 +26,23 @@ const fakeGateway = {
   archiveTask: archiveTaskMock,
   unarchiveTask: unarchiveTaskMock,
 } as unknown as TaskGateway
+
+describe('тексты переходов совпадают у карточки сводки и страницы (одна строка на язык)', () => {
+  it('тосты, «Отменить» и запасной текст не расходятся между поверхностями', () => {
+    for (const [kind, transition] of Object.entries(TRANSITIONS)) {
+      const card = CARD_TRANSITIONS[kind as keyof typeof TRANSITIONS]
+      expect(card).toBeDefined()
+      expect(transition.toast).toEqual(card.toast)
+    }
+    expect(UNDO_TEXTS).toEqual(CARD_UNDO_TEXTS)
+    expect(FAILED_TEXTS).toEqual(CARD_FAILED_TEXTS)
+  })
+
+  it('английский возврат из архива — «Task unarchived», как на карточке', () => {
+    expect(TRANSITIONS.unarchive.toast.en).toBe('Task unarchived')
+    expect(FAILED_TEXTS.en).toBe('Failed to change status')
+  })
+})
 
 describe('mainTransitionEvent (главное действие по статусу)', () => {
   it('активной задаче — «Завершить»', () => {

@@ -78,11 +78,29 @@ mock.module('obsidian', () => ({
   TFile: FakeTFile,
   FileView: MockFileView,
   WorkspaceLeaf: FakeLeaf,
+  // Подпись команды резолвится при регистрации по языку Obsidian.
+  moment: Object.assign(() => 'ru', { locale: () => 'ru' }),
 }))
 
 // Динамический импорт обязателен: подмена модуля должна отработать до первой загрузки.
 const { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } = await import('@/views/view-types')
 const { registerNavigationCommands, resolveTaskFile, TASK_CONTEXT_COMMANDS } = await import('./commands')
+const { resolveText } = await import('@/model')
+
+/** Одна запись таблицы: оба языка есть, непустые и разные (ADR 0008). */
+function expectBilingual(name: string, text: { ru: string, en: string }): void {
+  expect(text.ru.trim(), `${name}: пустой ru`).not.toBe('')
+  expect(text.en.trim(), `${name}: пустой en`).not.toBe('')
+  expect(text.ru, `${name}: ru совпал с en`).not.toBe(text.en)
+}
+
+describe('TASK_CONTEXT_COMMANDS — таблица подписей двуязычная', () => {
+  it('у каждой команды есть ru и en, обе непустые и разные', () => {
+    expect(TASK_CONTEXT_COMMANDS.length).toBeGreaterThan(0)
+    for (const command of TASK_CONTEXT_COMMANDS)
+      expectBilingual(`commands.${command.id}`, command.name)
+  })
+})
 
 /** Что навигатор получил от команд. */
 const navigatorCalls: Array<{ method: string, args: unknown[] }> = []
@@ -92,6 +110,7 @@ const navigator = {
   openSummary: (...args: unknown[]) => navigatorCalls.push({ method: 'openSummary', args }),
   openTaskFile: (...args: unknown[]) => navigatorCalls.push({ method: 'openTaskFile', args }),
   openGlobalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openGlobalGraph', args }),
+  openLocalGraph: (...args: unknown[]) => navigatorCalls.push({ method: 'openLocalGraph', args }),
   openNewTask: (...args: unknown[]) => navigatorCalls.push({ method: 'openNewTask', args }),
 } as unknown as TaskNavigator
 
@@ -103,6 +122,8 @@ const fakePlugin = {
 
 /** Путь файла задачи: активный файл с маркером и открытые виды. */
 const TASK_PATH = 'Задачи/Дизайн.md'
+/** id той же задачи: граф открывается по id, путь даёт шлюз. */
+const TASK_ID = '01JTEST00000000000000000001'
 
 /** Регистрирует команды с элементом-подменой вместо document.activeElement. */
 function makeCommands(activeElement: EventTarget | null = null) {
@@ -111,6 +132,7 @@ function makeCommands(activeElement: EventTarget | null = null) {
     navigator,
     activeElement: () => activeElement,
     openNewTask: () => navigatorCalls.push({ method: 'openNewTask', args: [] }),
+    taskIdForPath: path => (path === TASK_PATH ? TASK_ID : null),
   })
   const byId = new Map(registered.map(command => [command.id, command]))
   return {
@@ -118,6 +140,7 @@ function makeCommands(activeElement: EventTarget | null = null) {
     openGraph: byId.get('open-graph')!,
     openTask: byId.get('open-task')!,
     newTask: byId.get('new-task')!,
+    showOnGraph: byId.get('show-on-graph')!,
   }
 }
 
@@ -146,18 +169,19 @@ describe('Команды Obsidian', () => {
     expect(registered).toHaveLength(TASK_CONTEXT_COMMANDS.length)
     for (const [index, spec] of TASK_CONTEXT_COMMANDS.entries()) {
       expect(registered[index]?.id).toBe(spec.id)
-      expect(registered[index]?.name).toBe(spec.name)
+      // Подпись двуязычная (ADR 0008), в палитру уходит строка языка Obsidian.
+      expect(registered[index]?.name).toBe(resolveText(spec.name, 'ru'))
     }
   })
 
-  it('четыре команды с русскими подписями: сводка, граф, как задачу, новая задача', () => {
+  it('пять команд с русскими подписями: сводка, граф, как задачу, новая задача, на графе', () => {
     makeCommands()
 
-    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task'])
-    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу'])
+    expect(registered.map(command => command.id)).toEqual(['open-summary', 'open-graph', 'open-task', 'new-task', 'show-on-graph'])
+    expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу', 'Показать на графе'])
   })
 
-  it('open-summary: действует на виде задачи и на сводке, не в редактируемом поле', () => {
+  it('open-summary: действует отовсюду, кроме поля ввода — и с граф Obsidian тоже', () => {
     const { openSummary } = makeCommands()
 
     setActive(VIEW_TYPE_TASK)
@@ -168,11 +192,17 @@ describe('Команды Obsidian', () => {
     setActive(VIEW_TYPE_SUMMARY)
     expect(openSummary.checkCallback!(true)).toBe(true)
 
+    // Тикет #18 ведёт пользователя на нативный граф — дорога назад в сводку
+    // не молчит там, хотя это не вид TaskContext.
+    navigatorCalls.length = 0
+    setActive('graph')
+    expect(openSummary.checkCallback!(true)).toBe(true)
+
     navigatorCalls.length = 0
     setActive('markdown')
-    expect(openSummary.checkCallback!(true)).toBe(false)
-    expect(openSummary.checkCallback!(false)).toBe(false)
-    expect(navigatorCalls).toEqual([])
+    expect(openSummary.checkCallback!(true)).toBe(true)
+    expect(openSummary.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openSummary', args: [] }])
   })
 
   it('команды молчат при фокусе в редактируемом поле', () => {
@@ -182,6 +212,40 @@ describe('Команды Obsidian', () => {
     expect(commands.openSummary.checkCallback!(true)).toBe(false)
     expect(commands.openTask.checkCallback!(true)).toBe(false)
     expect(commands.openGraph.checkCallback!(true)).toBe(false)
+    expect(commands.showOnGraph.checkCallback!(true)).toBe(false)
+    expect(navigatorCalls).toEqual([])
+  })
+
+  it('show-on-graph: активный файл задачи открывает локальный граф с центром на ней', () => {
+    noteFile(TASK_PATH, true)
+    const { showOnGraph } = makeCommands()
+    setActive('markdown', TASK_PATH)
+
+    expect(showOnGraph.checkCallback!(true)).toBe(true)
+    expect(navigatorCalls).toEqual([])
+
+    expect(showOnGraph.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openLocalGraph', args: [TASK_ID] }])
+  })
+
+  it('show-on-graph: без активного файла задачи берёт файл открытого вида задачи', () => {
+    noteFile(TASK_PATH, true)
+    const { showOnGraph } = makeCommands()
+    const taskLeaf = new FakeLeaf(VIEW_TYPE_TASK, TASK_PATH)
+    workspace.leaves.push(taskLeaf)
+    setActive('markdown', 'Заметки/Обычная.md')
+
+    expect(showOnGraph.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openLocalGraph', args: [TASK_ID] }])
+  })
+
+  it('show-on-graph: обычная заметка без открытых видов задачи — не действует', () => {
+    noteFile('Заметки/Обычная.md', false)
+    const { showOnGraph } = makeCommands()
+    setActive('markdown', 'Заметки/Обычная.md')
+
+    expect(showOnGraph.checkCallback!(true)).toBe(false)
+    expect(showOnGraph.checkCallback!(false)).toBe(false)
     expect(navigatorCalls).toEqual([])
   })
 
@@ -276,7 +340,7 @@ describe('Команды Obsidian', () => {
 })
 
 describe('Правило «когда молчать» против таблицы', () => {
-  it('вне видов TaskContext молчат все строки таблицы, действие не исполняется', () => {
+  it('вне видов TaskContext молчат все строки, кроме «Открыть сводку», действие не исполняется', () => {
     makeCommands()
     const byId = new Map(registered.map(command => [command.id, command]))
 
@@ -284,8 +348,11 @@ describe('Правило «когда молчать» против таблиц
     for (const spec of TASK_CONTEXT_COMMANDS) {
       const command = byId.get(spec.id)
       expect(command).toBeDefined()
-      command!.checkCallback!(true)
+      // Сводка открывается и с нативного графа (ADR 0011, тикет #18), остальные
+      // переходы между экранами TaskContext — только оттуда.
+      expect(command!.checkCallback!(true), spec.id).toBe(spec.id === 'open-summary')
     }
+    // checking=true проверку не исполняет.
     expect(navigatorCalls).toEqual([])
   })
 })

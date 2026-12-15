@@ -1,6 +1,7 @@
-import type { Locale, Task } from '@/model'
+import type { BilingualText, Locale, Task } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { nextTick } from 'vue'
+import { resolveText } from '@/model'
 import { showToast } from '@/shared/ui/toast'
 import { errorText } from './task-errors'
 
@@ -9,14 +10,20 @@ import { errorText } from './task-errors'
  * обратный переход. Одна таблица — единственный источник имён переходов и
  * пар «переход ↔ отмена».
  */
-const TRANSITIONS = {
-  complete: { perform: 'completeTask', toast: 'Задача завершена', undo: 'reopen' },
-  reopen: { perform: 'reopenTask', toast: 'Задача возвращена в работу', undo: 'complete' },
-  archive: { perform: 'archiveTask', toast: 'Задача в архиве', undo: 'unarchive' },
-  unarchive: { perform: 'unarchiveTask', toast: 'Задача возвращена из архива', undo: 'archive' },
+export const TRANSITIONS = {
+  complete: { perform: 'completeTask', toast: { ru: 'Задача завершена', en: 'Task completed' }, undo: 'reopen' },
+  reopen: { perform: 'reopenTask', toast: { ru: 'Задача возвращена в работу', en: 'Task reopened' }, undo: 'complete' },
+  archive: { perform: 'archiveTask', toast: { ru: 'Задача в архиве', en: 'Task archived' }, undo: 'unarchive' },
+  unarchive: { perform: 'unarchiveTask', toast: { ru: 'Задача возвращена из архива', en: 'Task unarchived' }, undo: 'archive' },
 } as const
 
 export type TransitionKind = keyof typeof TRANSITIONS
+
+/** Кнопка «Отменить» в тосте перехода. */
+export const UNDO_TEXTS: BilingualText = { ru: 'Отменить', en: 'Undo' }
+
+/** Запасной текст ошибки перехода, которую причина не объяснила. */
+export const FAILED_TEXTS: BilingualText = { ru: 'Не удалось изменить статус', en: 'Failed to change status' }
 
 /** События строки действий блока фокуса (дизайн §2.4.1). */
 export interface TaskActionEvents {
@@ -101,8 +108,8 @@ export function createTaskTransitions(host: TaskTransitionsHost): TaskTransition
         host.apply(updated)
 
       // «Отменить» возвращает статус той задачи, для которой показан тост.
-      showToast(transition.toast, {
-        label: 'Отменить',
+      showToast(resolveText(transition.toast, host.locale), {
+        label: resolveText(UNDO_TEXTS, host.locale),
         action: () => void run(transition.undo, targetId),
       })
     }
@@ -110,7 +117,7 @@ export function createTaskTransitions(host: TaskTransitionsHost): TaskTransition
       // Неудавшийся переход (сеть, 500, 409 — статус сменился в другом
       // месте): показать ошибку; документ перезагружается, пока задача
       // ещё открыта.
-      showToast(errorText(cause, 'Не удалось изменить статус', host.locale))
+      showToast(errorText(cause, FAILED_TEXTS, host.locale))
       if (host.routeId() === targetId)
         await host.reload()
     }

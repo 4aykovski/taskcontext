@@ -39,9 +39,12 @@ export function parseWikilink(entry: string): Wikilink | null {
   return { linkpath, alias: alias === undefined || alias === '' ? null : alias }
 }
 
-/** Каноническая запись новой связи: ссылка без алиаса — пояснение вписывает тикет 4.3. */
-export function wikilinkFor(title: string): string {
-  return `[[${title}]]`
+/**
+ * Каноническая запись связи (ADR 0010): `[[Название]]`, с пояснением —
+ * `[[Название|пояснение]]`; пустое пояснение — запись без алиаса.
+ */
+export function wikilinkFor(title: string, alias?: string | null): string {
+  return alias ? `[[${title}|${alias}]]` : `[[${title}]]`
 }
 
 /** Одна запись ключа связи: сырой текст для дословного сохранения и ссылка, если запись — wikilink. */

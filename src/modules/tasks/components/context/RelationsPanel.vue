@@ -2,18 +2,22 @@
 import type { Ref } from 'vue'
 import type { RelationNavigator } from '../../composables/relation-form'
 import type { Task, TaskCard } from '@/model'
-import { PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
-import { computed, nextTick, ref } from 'vue'
-import { STATUS_BY_VALUE, STATUS_TABS } from '@/modules/summary/statuses'
+import { PhGraph, PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { resolveText } from '@/model'
+import { STATUS_BY_VALUE, STATUS_TABS, statusMetaText } from '@/modules/summary/statuses'
 import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
 import { Button } from '@/shared/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/ui/tooltip'
 import { interfaceLocale } from '../../composables/locale'
 import { neighborAfterRemoval } from '../../composables/neighbor'
 import { createRelationRemoval } from '../../composables/relation-delete'
+import { createRelationExplanation, TEXTS } from '../../composables/relation-explanation'
 import { createRelationForm } from '../../composables/relation-form'
 import {
   describeRelation,
   directionLabel,
+  epicJumpTarget,
   isRelationMissing,
   RELATION_TYPE_LABELS,
   relationDeleteLabel,
@@ -22,6 +26,7 @@ import {
   showsDirection,
 } from '../../composables/relation-roles'
 import { useRelationsDeps } from '../../composables/relations-deps'
+import { epicGraphAria, TEXTS as PANEL_TEXTS } from './RelationsPanel.texts'
 
 /**
  * Вкладка «Связи» (дизайн §2.4.3) — порт
@@ -33,7 +38,13 @@ import { useRelationsDeps } from '../../composables/relations-deps'
  * без DOM. Отказ создания — сообщением под формой; удаление — тостом с
  * отменой; клик по соседу открывает его задачу через навигатор (тикет
  * #11). Список обновляется подпиской шлюза, поэтому компонент только
- * читает пришедший документ. Встраивание пятой вкладкой — тикет #13.
+ * читает пришедший документ. Верхняя строка несёт иконную кнопку «На
+ * графе» — локальный граф с центром на этой задаче (ADR 0013), видна и у
+ * задачи без связей; на карточке «Входит в эпик» рядом с корзиной иконка
+ * перехода к эпику — тот же граф с центром на файле эпика. У связи может
+ * быть пояснение (4.3): строка в карточке правится на месте, без него —
+ * приглушённое «Добавить пояснение…» на hover карточки; форма создания
+ * несёт поле «Зачем эта связь». Встраивание пятой вкладкой — тикет #13.
  */
 const props = defineProps<{
   /** Документ задачи: связи читаются из него, текущая задача — цель исключается. */
@@ -63,6 +74,7 @@ const locale = interfaceLocale()
 
 const form = createRelationForm({ task: taskRef(), gateway, locale })
 const removal = createRelationRemoval({ gateway, locale })
+const explanation = createRelationExplanation({ task: taskRef(), gateway, locale })
 
 function taskRef(): Ref<Task> {
   return computed(() => props.task)
@@ -71,17 +83,18 @@ function taskRef(): Ref<Task> {
 const relations = computed(() => props.task.relations)
 
 const relationViews = computed(() => relations.value.map((relation) => {
-  const view = describeRelation(relation, props.task.id)
+  const view = describeRelation(relation, props.task.id, locale)
   const other = relation.other
 
   return {
     relation,
     view,
-    title: relationNeighbourTitle(relation),
+    title: relationNeighbourTitle(relation, locale),
+    jump: epicJumpTarget(relation, props.task.id),
     missing: isRelationMissing(relation),
-    meta: other === null ? '' : [other.category, STATUS_BY_VALUE[other.status].meta].filter(Boolean).join(' · '),
+    meta: other === null ? '' : [other.category, statusMetaText(other.status, locale)].filter(Boolean).join(' · '),
     dot: other === null ? 'bg-fg-3' : STATUS_BY_VALUE[other.status].dot,
-    ariaLabel: relationDeleteLabel(relation),
+    ariaLabel: relationDeleteLabel(relation, locale),
   }
 }))
 
@@ -172,6 +185,62 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
   else
     focusTarget()
 }
+
+/** Строки пояснений для возврата фокуса после правки. */
+const explanationLines = ref<Record<string, HTMLButtonElement | null>>({})
+
+function setExplanationLineRef(relationId: string) {
+  return (element: unknown) => {
+    explanationLines.value[relationId] = element as HTMLButtonElement | null
+  }
+}
+
+/** Поле правки пояснения — открыто не больше одного; ссылку ставит функция-ссылка в разметке. */
+const explanationInput = ref<HTMLInputElement | null>(null)
+
+/**
+ * Открытие правки: каретка в конец прежнего текста (как у названия шага).
+ * Поле живёт внутри `v-for`, поэтому строковая `ref` собрала бы массив
+ * (Vue 3.5) и `focus` бросил бы — ссылку ставит функция (`setExplanationInputRef`).
+ */
+watch(explanation.editingId, (id) => {
+  if (id === null)
+    return
+
+  void nextTick(() => {
+    const input = explanationInput.value
+
+    if (!input)
+      return
+
+    input.focus()
+
+    const end = input.value.length
+
+    input.setSelectionRange(end, end)
+  })
+})
+
+/** Функция-ссылка поля правки: элемент при открытии правки, null при закрытии. */
+function setExplanationInputRef(element: unknown): void {
+  explanationInput.value = element as HTMLInputElement | null
+}
+
+/** Сохраняет правку пояснения (`Enter`, уход из поля); после закрытия фокус возвращается на строку пояснения. */
+async function commitExplanation(relationId: string): Promise<void> {
+  const closed = await explanation.commit()
+  if (!closed)
+    return
+
+  await nextTick()
+  explanationLines.value[relationId]?.focus()
+}
+
+/** Отменяет правку пояснения (`Esc`); фокус возвращается на строку пояснения. */
+function cancelExplanation(relationId: string): void {
+  explanation.cancel()
+  void nextTick(() => explanationLines.value[relationId]?.focus())
+}
 </script>
 
 <template>
@@ -184,6 +253,38 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
       <div
         class="flex flex-col gap-3"
       >
+        <!-- «На графе» (ADR 0013): локальный граф с центром на этой задаче;
+             видна всегда при открытой вкладке — у задачи без связей граф
+             показывает одиночный узел и связи из тела заметки. -->
+        <div
+          class="flex items-center justify-end"
+        >
+          <TooltipProvider
+            :delay-duration="300"
+          >
+            <Tooltip>
+              <TooltipTrigger
+                as-child
+              >
+                <button
+                  type="button"
+                  class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
+                  :aria-label="resolveText(PANEL_TEXTS.showOnGraph, locale)"
+                  data-testid="relations-show-on-graph"
+                  @click="nav.openLocalGraph(props.task.id)"
+                >
+                  <PhGraph
+                    :size="16"
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {{ resolveText(PANEL_TEXTS.showOnGraph, locale) }}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+
         <!-- Форма: цель, тип, роль-направление; ошибка — под формой. -->
         <form
           class="flex flex-col gap-2.5 border-b border-border pb-3"
@@ -198,7 +299,7 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                 for="relation-target"
                 class="mb-1.5 block text-[13px] font-medium text-fg-2"
               >
-                Связать с задачей
+                {{ resolveText(PANEL_TEXTS.formLabel, locale) }}
               </label>
 
               <select
@@ -210,13 +311,13 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                 <option
                   value=""
                 >
-                  Выберите задачу…
+                  {{ resolveText(PANEL_TEXTS.targetPlaceholder, locale) }}
                 </option>
 
                 <optgroup
                   v-for="group in targetGroups"
                   :key="group.value"
-                  :label="group.single"
+                  :label="resolveText(group.single, locale)"
                 >
                   <option
                     v-for="candidate in group.items"
@@ -234,7 +335,7 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                 id="relation-kind-label"
                 class="mb-1.5 block text-[13px] font-medium text-fg-2"
               >
-                Тип связи
+                {{ resolveText(PANEL_TEXTS.kindLabel, locale) }}
               </span>
 
               <div
@@ -263,7 +364,7 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                     v-else-if="kind === 'relates'"
                     :size="13"
                   />
-                  {{ label }}
+                  {{ resolveText(label, locale) }}
                 </button>
               </div>
             </div>
@@ -272,7 +373,9 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
               v-if="showsDirection(form.type.value)"
               class="grid grid-cols-2 gap-1.5"
               role="radiogroup"
-              :aria-label="form.type.value === 'epic' ? 'Какая задача является эпиком' : 'Направление зависимости'"
+              :aria-label="form.type.value === 'epic'
+                ? resolveText(PANEL_TEXTS.epicDirectionAria, locale)
+                : resolveText(PANEL_TEXTS.dependencyDirectionAria, locale)"
               @keydown="onRoleKeydown"
             >
               <button
@@ -291,8 +394,34 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                   v-if="form.type.value === 'epic'"
                   :size="13"
                 />
-                {{ directionLabel(form.type.value, source) }}
+                {{ directionLabel(form.type.value, source, locale) }}
               </button>
+            </div>
+
+            <!-- Пояснение связи (4.3): необязательное, лимит держит домен —
+                 его текст под полем отдельно от ошибки формы. -->
+            <div>
+              <label
+                for="relation-explanation"
+                class="mb-1.5 block text-[13px] font-medium text-fg-2"
+              >
+                {{ resolveText(TEXTS.explanationField, locale) }}
+              </label>
+
+              <input
+                id="relation-explanation"
+                v-model="form.explanation.value"
+                type="text"
+                class="min-h-9 w-full rounded-md border border-border-ctrl bg-surface-2 px-2.5 py-1.5 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+
+              <p
+                v-if="form.explanationError.value"
+                class="mt-1.5 text-xs leading-[1.5] text-destructive"
+                role="alert"
+              >
+                {{ form.explanationError.value }}
+              </p>
             </div>
 
             <p
@@ -309,7 +438,7 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                 size="sm"
                 :disabled="!form.canAdd.value"
               >
-                Добавить связь
+                {{ resolveText(PANEL_TEXTS.add, locale) }}
               </Button>
             </div>
           </template>
@@ -318,7 +447,7 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
             v-else
             class="py-1 text-sm leading-[1.6] text-fg-3"
           >
-            Других задач пока нет — создайте ещё одну, чтобы связать их.
+            {{ resolveText(PANEL_TEXTS.noTargets, locale) }}
           </p>
         </form>
 
@@ -327,8 +456,7 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
           v-if="relations.length === 0"
           class="py-2 text-sm leading-[1.6] text-fg-3"
         >
-          Связей пока нет. Отметьте эпик, зависимость или смежную задачу — и
-          посмотрите структуру на графе.
+          {{ resolveText(PANEL_TEXTS.empty, locale) }}
         </p>
 
         <ul
@@ -356,11 +484,11 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                     :size="12"
                     class="text-primary"
                   />
-                  {{ relationTypeLabel(row.relation.type) }}
+                  {{ relationTypeLabel(row.relation.type, locale) }}
                 </span>
 
                 <span
-                  v-if="row.view.label !== relationTypeLabel(row.relation.type)"
+                  v-if="row.view.label !== relationTypeLabel(row.relation.type, locale)"
                   class="text-[11.5px] text-fg-3"
                 >
                   {{ row.view.label }}
@@ -403,23 +531,89 @@ async function remove(relation: Task['relations'][number]): Promise<void> {
                 >{{ row.title }}</span>
               </span>
 
+              <!-- Пояснение к связи (4.3): строка под соседом и над
+                 мета-строкой, у «Задача удалена» тоже; правка на месте —
+                 Enter сохраняет, Esc отменяет, уход из поля сохраняет. -->
+              <template
+                v-if="explanation.editingId.value === row.relation.id"
+              >
+                <input
+                  :ref="setExplanationInputRef"
+                  v-model="explanation.draft.value"
+                  type="text"
+                  :disabled="explanation.pending.value"
+                  :aria-label="resolveText(TEXTS.explanationInput, locale)"
+                  :data-testid="`relations-explanation-input-${row.relation.id}`"
+                  class="w-full border-none bg-transparent p-0 text-[13px] leading-[1.5] text-fg-2 focus:outline-none"
+                  @keydown.enter.prevent="commitExplanation(row.relation.id)"
+                  @keydown.esc.prevent="cancelExplanation(row.relation.id)"
+                  @blur="commitExplanation(row.relation.id)"
+                >
+
+                <p
+                  v-if="explanation.error.value"
+                  class="text-xs leading-[1.5] text-destructive"
+                  role="alert"
+                >
+                  {{ explanation.error.value }}
+                </p>
+              </template>
+
+              <button
+                v-else-if="row.relation.explanation"
+                :ref="setExplanationLineRef(row.relation.id)"
+                type="button"
+                class="text-left text-[13px] leading-[1.5] text-fg-2 [overflow-wrap:anywhere] hover:underline hover:underline-offset-4 max-md:min-h-9"
+                :data-testid="`relations-explanation-${row.relation.id}`"
+                @click="explanation.start(row.relation)"
+              >
+                {{ row.relation.explanation }}
+              </button>
+              <button
+                v-else
+                :ref="setExplanationLineRef(row.relation.id)"
+                type="button"
+                class="text-left text-[13px] leading-[1.5] text-fg-3 opacity-0 transition-[color,opacity] duration-150 [overflow-wrap:anywhere] hover:text-fg-2 hover:underline hover:underline-offset-4 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100"
+                :data-testid="`relations-explanation-add-${row.relation.id}`"
+                @click="explanation.start(row.relation)"
+              >
+                {{ resolveText(TEXTS.addExplanation, locale) }}
+              </button>
+
               <span
                 v-if="row.meta"
                 class="text-xs text-fg-3"
               >{{ row.meta }}</span>
             </div>
 
-            <button
-              :ref="(element) => { deleteButtons[row.relation.id] = element as HTMLButtonElement | null }"
-              type="button"
-              class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
-              :aria-label="row.ariaLabel"
-              @click="remove(row.relation)"
+            <div
+              class="flex shrink-0 items-center"
             >
-              <PhTrash
-                :size="16"
-              />
-            </button>
+              <button
+                v-if="row.jump !== null"
+                type="button"
+                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
+                :aria-label="epicGraphAria(row.title, locale)"
+                :data-testid="`relations-epic-graph-${row.relation.id}`"
+                @click="nav.openLocalGraph(row.jump)"
+              >
+                <PhGraph
+                  :size="16"
+                />
+              </button>
+
+              <button
+                :ref="(element) => { deleteButtons[row.relation.id] = element as HTMLButtonElement | null }"
+                type="button"
+                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
+                :aria-label="row.ariaLabel"
+                @click="remove(row.relation)"
+              >
+                <PhTrash
+                  :size="16"
+                />
+              </button>
+            </div>
           </li>
         </ul>
       </div>

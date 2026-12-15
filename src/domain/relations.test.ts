@@ -1,7 +1,7 @@
 import type { Relation, RelationType } from '@/model'
 import { describe, expect, it } from 'bun:test'
-import { ConflictError, ValidationError } from '@/model'
-import { epicWouldCycle, hasRelation, relationEndpoints, relationIdOf } from './relations'
+import { ConflictError, FIELD_RULE_TEXTS, ValidationError } from '@/model'
+import { epicWouldCycle, hasRelation, relationEndpoints, relationExplanation, relationIdOf } from './relations'
 import { createTask, touchTask } from './task'
 import { fixture, T1 } from './test-helpers'
 
@@ -14,7 +14,7 @@ const UNKNOWN_TYPE = 'sibling' as RelationType
 
 /** Ребро для правил: тройка «тип, откуда, куда». */
 function edge(type: Relation['type'], from: string, to: string): Relation {
-  return { id: relationIdOf(type, from, to), from_id: from, to_id: to, type, created_at: null }
+  return { id: relationIdOf(type, from, to), from_id: from, to_id: to, type, created_at: null, explanation: null }
 }
 
 describe('relationEndpoints — правила полей заявки', () => {
@@ -130,6 +130,33 @@ describe('relationIdOf', () => {
 
   it('у направленных типов направление в id сохраняется', () => {
     expect(relationIdOf('blocks', CURRENT, TARGET)).not.toBe(relationIdOf('blocks', TARGET, CURRENT))
+  })
+})
+
+describe('relationExplanation — нормализация пояснения', () => {
+  it('обрезает пробелы по краям', () => {
+    expect(relationExplanation('  нужна общая командная строка  ')).toBe('нужна общая командная строка')
+  })
+
+  it('пустая строка и строка из одних пробелов — пояснения нет', () => {
+    expect(relationExplanation('')).toBeNull()
+    expect(relationExplanation('   ')).toBeNull()
+  })
+
+  it('200 символов проходят — длина в символах, не байтах', () => {
+    expect(relationExplanation('п'.repeat(200))).toBe('п'.repeat(200))
+  })
+
+  it('длиннее 200 символов — ValidationError по полю explanation с двуязычным текстом', () => {
+    try {
+      relationExplanation('п'.repeat(201))
+      throw new Error('ожидали ValidationError')
+    }
+    catch (cause) {
+      expect(cause).toBeInstanceOf(ValidationError)
+      const error = cause as ValidationError
+      expect(error.fields.explanation).toEqual(FIELD_RULE_TEXTS.relation_explanation_max)
+    }
   })
 })
 

@@ -3,7 +3,10 @@ import type { TaskFacets } from '@/shared/data'
 import { PhFolder, PhHash, PhX } from '@phosphor-icons/vue'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useSummaryView } from '../composables/use-summary-view'
+import { moreTags, TEXTS } from './summary-filters.texts'
 
 const props = defineProps<{
   /** Фасеты текущего статуса; без них фильтры не показываются. */
@@ -15,6 +18,9 @@ const view = useSummaryView()
 
 /** Ниже 768px ленты тегов прокручиваются целиком — свёртывания нет. */
 const isMobile = useMediaQuery('(max-width: 767px)')
+
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
 
 /** Свёрнут ли список тегов на десктопе. */
 const tagsExpanded = ref(false)
@@ -66,7 +72,7 @@ const filterChipsClass = 'flex min-w-0 flex-1 flex-wrap items-center gap-1 max-[
        прокруткой чипов. -->
   <section
     v-if="categories.length > 0 || tags.length > 0"
-    aria-label="Фильтры задач"
+    :aria-label="resolveText(TEXTS.filtersAria, locale)"
     class="mt-[18px] flex flex-col gap-1.5"
   >
     <!-- Категории: тихие элементы без коробок, активная — поднятый чип;
@@ -82,7 +88,7 @@ const filterChipsClass = 'flex min-w-0 flex-1 flex-wrap items-center gap-1 max-[
           aria-hidden="true"
           class="size-3.5 shrink-0"
         />
-        Категория
+        {{ resolveText(TEXTS.category, locale) }}
       </span>
       <div
         :class="filterChipsClass"
@@ -94,7 +100,7 @@ const filterChipsClass = 'flex min-w-0 flex-1 flex-wrap items-center gap-1 max-[
           data-testid="category-all"
           @click="view.setCategory(null)"
         >
-          Все
+          {{ resolveText(TEXTS.all, locale) }}
         </button>
         <button
           v-for="category in categories"
@@ -128,7 +134,7 @@ const filterChipsClass = 'flex min-w-0 flex-1 flex-wrap items-center gap-1 max-[
           aria-hidden="true"
           class="size-3.5 shrink-0"
         />
-        Теги
+        {{ resolveText(TEXTS.tags, locale) }}
       </span>
       <div
         :class="filterChipsClass"
@@ -163,7 +169,7 @@ const filterChipsClass = 'flex min-w-0 flex-1 flex-wrap items-center gap-1 max-[
           data-testid="tags-toggle"
           @click="tagsExpanded = !tagsExpanded"
         >
-          {{ tagsExpanded ? 'Свернуть' : `+ ещё ${hiddenTagsCount}` }}
+          {{ tagsExpanded ? resolveText(TEXTS.collapse, locale) : moreTags(hiddenTagsCount, locale) }}
         </button>
       </div>
     </div>

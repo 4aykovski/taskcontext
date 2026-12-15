@@ -2,6 +2,7 @@
 import type { PlanItem, Task } from '@/model'
 import { PhPencil, PhX } from '@phosphor-icons/vue'
 import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { resolveText } from '@/model'
 import { growTextarea } from '@/modules/tasks/components/steps/fit-textarea-height'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useTaskGateway } from '@/modules/tasks/composables/page-host'
@@ -10,6 +11,7 @@ import { errorText, fieldErrorTexts, isNotFoundError, OPERATION_FAILED_MESSAGE }
 import { createPlanAutosave } from '@/modules/tasks/composables/use-plan-autosave'
 import { Button } from '@/shared/ui/button'
 import { showToast } from '@/shared/ui/toast'
+import { itemAria, removeItemAria, TEXTS } from './plan-panel.texts'
 
 const props = defineProps<{
   /** Документ задачи: план читается из него. */
@@ -20,6 +22,8 @@ const emit = defineEmits<{
   /** Документ после применённого изменения плана: страница заменяет свой. */
   applied: [task: Task]
 }>()
+
+const locale = interfaceLocale()
 
 /**
  * Вкладка «План» (дизайн §2.4.3): режим чтения — нумерованный список с
@@ -279,7 +283,7 @@ async function removeItem(item: PlanItem): Promise<void> {
       <h2
         class="text-base font-semibold leading-[1.4]"
       >
-        План
+        {{ resolveText(TEXTS.heading, locale) }}
       </h2>
 
       <button
@@ -287,7 +291,7 @@ async function removeItem(item: PlanItem): Promise<void> {
         ref="pencilElement"
         type="button"
         class="inline-flex size-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-2 max-md:size-11"
-        aria-label="Редактировать план"
+        :aria-label="resolveText(TEXTS.editAria, locale)"
         @click="enterEdit"
       >
         <PhPencil
@@ -301,7 +305,7 @@ async function removeItem(item: PlanItem): Promise<void> {
         size="sm"
         @click="finishEdit"
       >
-        Готово
+        {{ resolveText(TEXTS.done, locale) }}
       </Button>
     </div>
 
@@ -316,7 +320,7 @@ async function removeItem(item: PlanItem): Promise<void> {
           v-if="props.task.plan.length === 0"
           class="py-2 text-sm leading-[1.6] text-fg-3"
         >
-          Плана нет. Нажмите на карандаш, чтобы набросать шаги.
+          {{ resolveText(TEXTS.empty, locale) }}
         </p>
 
         <ol
@@ -369,7 +373,7 @@ async function removeItem(item: PlanItem): Promise<void> {
                 spellcheck="false"
                 class="w-full resize-none overflow-hidden rounded-md border bg-surface-2 px-2 py-1 text-[15px] leading-[1.5] text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 :class="itemErrors[item.id] ? 'border-destructive' : 'border-border-ctrl'"
-                :aria-label="`Пункт ${index + 1}`"
+                :aria-label="itemAria(index + 1, locale)"
                 :aria-invalid="itemErrors[item.id] ? true : undefined"
                 @input="onItemInput(item, $event)"
                 @blur="onItemBlur(item)"
@@ -388,7 +392,7 @@ async function removeItem(item: PlanItem): Promise<void> {
             <button
               type="button"
               class="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-destructive max-md:size-11"
-              :aria-label="`Удалить пункт ${index + 1}`"
+              :aria-label="removeItemAria(index + 1, locale)"
               @mousedown.prevent
               @click="removeItem(item)"
             >
@@ -406,7 +410,7 @@ async function removeItem(item: PlanItem): Promise<void> {
             for="plan-new"
             class="text-[13px] font-medium text-fg-2"
           >
-            Новый пункт
+            {{ resolveText(TEXTS.newItem, locale) }}
           </label>
 
           <input
@@ -436,7 +440,7 @@ async function removeItem(item: PlanItem): Promise<void> {
             id="plan-new-hint"
             class="text-xs text-fg-3"
           >
-            Enter — добавить пункт
+            {{ resolveText(TEXTS.newHint, locale) }}
           </p>
         </div>
       </template>

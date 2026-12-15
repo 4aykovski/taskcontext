@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import { PhCaretRight } from '@phosphor-icons/vue'
 import { computed, ref, watch } from 'vue'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
+import { hideAria } from './step-chevron.texts'
+import { addAria, showAria } from './step-description.texts'
 
-/**
- * Кнопка-шеврон раскрытия описания шага (дизайн §2.4.2, §5.4): поворот
- * на 90° за 160 мс, `aria-expanded` и `aria-controls` на блок описания;
- * после сворачивания забирает фокус — следующая клавиша снова управляет
- * описанием. Имя называет свой шаг («Показать описание шага «…»»), у шага
- * без текста — «Добавить описание шага «…»», как у предпросмотра.
- */
 const props = defineProps<{
   /** Раскрыто ли описание шага. */
   expanded: boolean
@@ -24,16 +20,25 @@ const emit = defineEmits<{
   toggle: []
 }>()
 
+/**
+ * Кнопка-шеврон раскрытия описания шага (дизайн §2.4.2, §5.4): поворот
+ * на 90° за 160 мс, `aria-expanded` и `aria-controls` на блок описания;
+ * после сворачивания забирает фокус — следующая клавиша снова управляет
+ * описанием. Имя называет свой шаг («Показать описание шага «…»»), у шага
+ * без текста — «Добавить описание шага «…»», как у предпросмотра.
+ */
+const locale = interfaceLocale()
+
 const buttonElement = ref<HTMLButtonElement | null>(null)
 
 /** Имя для экранных дикторов: свой шаг и своё действие (дизайн §5.4). */
 const label = computed(() => {
   if (props.expanded)
-    return `Скрыть описание шага «${props.stepTitle}»`
+    return hideAria(props.stepTitle, locale)
 
   return props.hasText
-    ? `Показать описание шага «${props.stepTitle}»`
-    : `Добавить описание шага «${props.stepTitle}»`
+    ? showAria(props.stepTitle, locale)
+    : addAria(props.stepTitle, locale)
 })
 
 function focus() {

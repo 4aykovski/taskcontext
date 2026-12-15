@@ -1,17 +1,9 @@
 import type { App } from 'obsidian'
 import type TaskContextPlugin from './main'
 import { PluginSettingTab, Setting } from 'obsidian'
-
-/**
- * Тексты вкладки — в одном месте рядом с вкладкой; слой переводов
- * (тикет 5.2) заменит их на ru/en по языку Obsidian.
- */
-const TEXTS = {
-  /** Название поля. */
-  name: 'Папка для новых задач',
-  /** Пояснение поля. */
-  description: 'Заметки новых задач создаются в этой папке vault.',
-} as const
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
+import { TEXTS } from './settings-tab.texts'
 
 /**
  * Вкладка настроек «TaskContext»: пока одно поле — папка новых задач.
@@ -31,9 +23,11 @@ export class TaskContextSettingTab extends PluginSettingTab {
     const { containerEl } = this
     containerEl.empty()
 
+    const locale = interfaceLocale()
+
     new Setting(containerEl)
-      .setName(TEXTS.name)
-      .setDesc(TEXTS.description)
+      .setName(resolveText(TEXTS.name, locale))
+      .setDesc(resolveText(TEXTS.description, locale))
       .addText((text) => {
         text
           .setValue(this.plugin.settings.tasksFolder)

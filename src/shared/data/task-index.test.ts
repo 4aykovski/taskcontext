@@ -184,6 +184,99 @@ describe('TaskIndex — кэш метаданных и чтения', () => {
   })
 })
 
+describe('TaskIndex — пояснение связи (4.3)', () => {
+  const A_ID = '01ARZ3NDEKTSV4RRFFQ6G00001'
+  const B_ID = '01ARZ3NDEKTSV4RRFFQ6G00002'
+  const A_PATH = 'Задачи/А.md'
+  const B_PATH = 'Задачи/Б.md'
+
+  /** Файл задачи со списком related. */
+  function file(id: string, related: string[]): string {
+    const relations = related.length === 0 ? [] : [`related: [${related.map(text => `"${text}"`).join(', ')}]`]
+    return [
+      '---',
+      'taskcontext: task',
+      `id: ${id}`,
+      'status: active',
+      `created: ${T0}`,
+      `updated: ${T0}`,
+      ...relations,
+      '---',
+      '',
+      '## Focus',
+      '',
+    ].join('\n')
+  }
+
+  /** Хранилище над картой файлов; ссылка разрешается по названию файла, как в vault. */
+  function linkStorage(files: Map<string, string>): TaskStorage {
+    const byTitle = new Map([...files.keys()].map(path => [path.slice(path.lastIndexOf('/') + 1, -'.md'.length), path]))
+    return {
+      read: async path => files.get(path) ?? null,
+      process: async () => {
+        throw new Error('не нужен')
+      },
+      create: async () => {
+        throw new Error('не нужен')
+      },
+      rename: async () => {
+        throw new Error('не нужен')
+      },
+      listMarkdownFiles: () => [...files.keys()],
+      cachedFrontmatter: () => ({ resolved: false }),
+      resolveLink: linkpath => byTitle.get(linkpath) ?? null,
+      subscribe: () => () => {},
+    }
+  }
+
+  it('TaskRelation обеих сторон несёт одно и то же explanation', async () => {
+    const files = new Map([
+      [A_PATH, file(A_ID, ['[[Б|нужна общая командная строка]]'])],
+      [B_PATH, file(B_ID, [])],
+    ])
+    const index = new TaskIndex(linkStorage(files))
+    await index.rebuildAll()
+
+    const fromHolder = index.task(A_ID)?.relations[0]
+    const fromOther = index.task(B_ID)?.relations[0]
+
+    expect(fromHolder?.explanation).toBe('нужна общая командная строка')
+    expect(fromOther?.explanation).toBe('нужна общая командная строка')
+  })
+
+  it('алиас, вписанный руками в markdown, виден на обратной стороне', async () => {
+    const files = new Map([
+      [A_PATH, file(A_ID, [])],
+      [B_PATH, file(B_ID, ['[[А#Раздел|пояснение]]'])],
+    ])
+    const index = new TaskIndex(linkStorage(files))
+    await index.rebuildAll()
+
+    // Ребро хранится в файле Б, задача А видит его со своей стороны.
+    const seen = index.task(A_ID)?.relations[0]
+    expect(seen?.explanation).toBe('пояснение')
+  })
+
+  it('склейка ребра из двух файлов берёт пояснение первого держателя', async () => {
+    const files = new Map([
+      [A_PATH, file(A_ID, ['[[Б|первое пояснение]]'])],
+      [B_PATH, file(B_ID, ['[[А|второе пояснение]]'])],
+    ])
+    const index = new TaskIndex(linkStorage(files))
+    await index.rebuildAll()
+
+    // Ребро одно — держателей два, пояснение берётся у первой держащей записи.
+    const edges = index.relations()
+    expect(edges).toHaveLength(1)
+    expect(edges[0]!.holders).toHaveLength(2)
+    expect(edges[0]!.explanation).toBe('первое пояснение')
+
+    // Обе стороны читают одно и то же пояснение склеенного ребра.
+    expect(index.task(A_ID)?.relations[0]?.explanation).toBe('первое пояснение')
+    expect(index.task(B_ID)?.relations[0]?.explanation).toBe('первое пояснение')
+  })
+})
+
 describe('TaskIndex — перестроение', () => {
   it('чтения одного пути не переезжают друг друга: в индексе свежий текст файла', async () => {
     const files = new Map([['Задачи/Задача.md', taskFile(T0)]])

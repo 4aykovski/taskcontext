@@ -3,6 +3,7 @@ import type { Task } from '@/model'
 import type { TaskFormValues } from '@/modules/tasks/composables/create-request'
 import { PhCircleNotch } from '@phosphor-icons/vue'
 import { onMounted, ref } from 'vue'
+import { resolveText } from '@/model'
 import { useFormSuggestions } from '@/modules/tasks/composables/form-suggestions'
 import { isCancelShortcut, isSubmitShortcut } from '@/modules/tasks/composables/keyboard'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
@@ -10,15 +11,9 @@ import { useTaskGateway } from '@/modules/tasks/composables/page-host'
 import { errorText, fieldErrorTexts, isNotFoundError } from '@/modules/tasks/composables/task-errors'
 import { buildUpdateRequest, taskFormValues } from '@/modules/tasks/composables/update-request'
 import Button from '@/shared/ui/button/Button.vue'
+import { TEXTS } from './task-details-form.texts'
 import TaskFormFields from './TaskFormFields.vue'
 
-/**
- * Форма деталей задачи (дизайн §2.4.1): блок фокуса превращается в форму —
- * общие поля `TaskFormFields`. Сохранение — только изменившиеся поля;
- * `Ctrl/⌘+Enter` сохраняет, `Esc` отменяет (пока запрос идёт —
- * игнорируется); уход со страницы отбрасывает правки. Экранное название
- * остаётся доступным ассистивным технологиям: sr-only `h1`.
- */
 const props = defineProps<{ task: Task }>()
 
 const emit = defineEmits<{
@@ -29,6 +24,15 @@ const emit = defineEmits<{
   /** Задача исчезла: страница переходит в состояние «не найдено». */
   notFound: []
 }>()
+
+/**
+ * Форма деталей задачи (дизайн §2.4.1): блок фокуса превращается в форму —
+ * общие поля `TaskFormFields`. Сохранение — только изменившиеся поля;
+ * `Ctrl/⌘+Enter` сохраняет, `Esc` отменяет (пока запрос идёт —
+ * игнорируется); уход со страницы отбрасывает правки. Экранное название
+ * остаётся доступным ассистивным технологиям: sr-only `h1`.
+ */
+const locale = interfaceLocale()
 
 const gateway = useTaskGateway()
 
@@ -96,7 +100,7 @@ async function submit() {
     const fields = fieldErrorTexts(cause, interfaceLocale())
     fieldErrors.value = fields ?? {}
     if (!fields)
-      formError.value = errorText(cause, 'Не удалось сохранить задачу', interfaceLocale())
+      formError.value = errorText(cause, TEXTS.saveFailed, locale)
   }
   finally {
     submitting.value = false
@@ -125,7 +129,7 @@ async function submit() {
       ref="formElement"
       novalidate
       class="grid gap-4"
-      aria-label="Детали задачи"
+      :aria-label="resolveText(TEXTS.formAria, locale)"
       @keydown="onKeydown"
       @submit.prevent="submit()"
     >
@@ -154,7 +158,7 @@ async function submit() {
           :disabled="submitting"
           @click="emit('cancel')"
         >
-          Отмена
+          {{ resolveText(TEXTS.cancel, locale) }}
         </Button>
         <Button
           type="submit"
@@ -167,7 +171,7 @@ async function submit() {
             :size="16"
             class="motion-safe:animate-spin"
           />
-          {{ submitting ? 'Сохранение…' : 'Сохранить' }}
+          {{ submitting ? resolveText(TEXTS.saving, locale) : resolveText(TEXTS.save, locale) }}
         </Button>
       </div>
     </form>

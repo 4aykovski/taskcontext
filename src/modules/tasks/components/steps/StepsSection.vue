@@ -3,6 +3,7 @@ import type { Step, Task } from '@/model'
 import type { StepDraftFlow } from '@/modules/tasks/composables/use-step-draft'
 import type { StepsView } from '@/modules/tasks/composables/use-step-view'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { resolveText } from '@/model'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useTaskGateway } from '@/modules/tasks/composables/page-host'
 import { withCreatedStep, withUpdatedStep } from '@/modules/tasks/composables/step-changes'
@@ -16,6 +17,7 @@ import { showToast } from '@/shared/ui/toast'
 import ChainView from './ChainView.vue'
 import JournalView from './JournalView.vue'
 import NextStepInput from './NextStepInput.vue'
+import { TEXTS } from './steps-section.texts'
 import StepsViewSwitch from './StepsViewSwitch.vue'
 
 const props = defineProps<{
@@ -49,6 +51,8 @@ const emit = defineEmits<{
  * черновик не открывает. Черновик — состояние своей страницы (#13):
  * две вкладки задачи не занимают машину друг друга.
  */
+const locale = interfaceLocale()
+
 const gateway = useTaskGateway()
 
 const journalView = ref<InstanceType<typeof JournalView> | null>(null)
@@ -233,7 +237,7 @@ async function onCreate(title: string) {
       emit('reload')
     }
 
-    showToast(errorText(cause, OPERATION_FAILED_MESSAGE, interfaceLocale()))
+    showToast(errorText(cause, OPERATION_FAILED_MESSAGE, locale))
   }
   finally {
     pending.value = false
@@ -255,7 +259,7 @@ async function onRename(stepId: string, title: string) {
     if (hasConflictCode(cause, 'step_already_completed'))
       emit('reload')
     else
-      showToast(errorText(cause, OPERATION_FAILED_MESSAGE, interfaceLocale()))
+      showToast(errorText(cause, OPERATION_FAILED_MESSAGE, locale))
   }
 }
 
@@ -287,7 +291,7 @@ function onStepConflict() {
           id="steps-heading"
           class="text-base leading-[1.4] font-semibold text-foreground"
         >
-          Шаги
+          {{ resolveText(TEXTS.heading, locale) }}
         </h2>
 
         <span
@@ -295,7 +299,7 @@ function onStepConflict() {
           class="shrink-0 text-[13px] leading-none tabular-nums text-fg-3"
           data-testid="steps-done-count"
         >
-          · {{ stepsDoneLabel(doneCount) }}
+          · {{ stepsDoneLabel(doneCount, locale) }}
         </span>
       </div>
 
@@ -375,7 +379,7 @@ function onStepConflict() {
         v-else-if="!readonly && !hasSteps"
         ref="firstStepInput"
         :text="firstStepTitle"
-        placeholder="Назовите первый шаг"
+        :placeholder="resolveText(TEXTS.firstStepPlaceholder, locale)"
         @create="onCreate"
         @update:text="setFirstStepTitle"
       />

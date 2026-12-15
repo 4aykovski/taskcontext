@@ -3,7 +3,7 @@ import type { TaskStorage } from './storage'
 import type { Task } from '@/model'
 import { describe, expect, it } from 'bun:test'
 import { T0, T1, T2, T3, testId } from '@/domain/test-helpers'
-import { ConflictError, ValidationError } from '@/model'
+import { ConflictError, FIELD_RULE_TEXTS, ValidationError } from '@/model'
 import { BrokenTaskError, createTaskGateway } from './gateway'
 import { createMemoryTaskStorage } from './memory-storage'
 
@@ -163,6 +163,19 @@ describe('Шлюз: создание и чтение', () => {
     expect(failure).toBeInstanceOf(ValidationError)
     if (failure instanceof ValidationError) {
       expect(failure.fields.title).toBeDefined()
+    }
+    expect(storage.listMarkdownFiles()).toEqual([])
+  })
+
+  it('название с решёткой отклоняется на поле title — файл по нему не построить и не связать', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    // «C# рефакторинг»: `#` в wikilink читается подзаголовком — соседняя
+    // задача по такому названию не разрешается (ADR 0009, ADR 0010).
+    const failure = await gateway.createTask({ title: 'C# рефакторинг' }).catch((error: Error) => error)
+    expect(failure).toBeInstanceOf(ValidationError)
+    if (failure instanceof ValidationError) {
+      expect(failure.fields.title).toEqual(FIELD_RULE_TEXTS.title_characters)
     }
     expect(storage.listMarkdownFiles()).toEqual([])
   })

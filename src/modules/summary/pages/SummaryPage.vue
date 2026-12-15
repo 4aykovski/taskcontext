@@ -3,13 +3,16 @@ import type { SummaryRestore } from '../composables/use-summary-view'
 import type { TaskCard, TaskStatus } from '@/model'
 import { PhArrowClockwise, PhCheckCircle, PhFunnel, PhPlus, PhSquaresFour, PhWarning } from '@phosphor-icons/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { realTimerClock } from '@/shared/lib/clock'
 import Button from '@/shared/ui/button/Button.vue'
 import { Skeleton } from '@/shared/ui/skeleton'
 import { cardNumber } from '../card-number'
-import { BrokenTasks, EmptyState, ProfilePopover, SortSwitch, StatusTabs, SummaryFilters, TaskCard as TaskCardView } from '../components'
+import { BrokenTasks, EmptyState, GraphSwitch, ProfilePopover, SortSwitch, StatusTabs, SummaryFilters, TaskCard as TaskCardView } from '../components'
 import NewTaskModal from '../components/new-task/NewTaskModal.vue'
 import { createCardTransitions } from '../composables/card-transitions'
+import { createGraphSwitch } from '../composables/graph-switch'
 import { summaryListParams } from '../composables/list-params'
 import { createReturnRestore } from '../composables/return-restore'
 import { useProfileCounts } from '../composables/use-profile'
@@ -18,9 +21,13 @@ import { useSummaryFacets } from '../composables/use-summary-facets'
 import { useSummaryTasks } from '../composables/use-summary-tasks'
 import { useSummaryView } from '../composables/use-summary-view'
 import { useSummaryHost } from '../host'
+import { newTaskHint, shownCount, TEXTS } from './summary-page.texts'
 
 /** Контекст вида: шлюз, навигатор, прокручиваемый контейнер, нарушенные файлы. */
 const host = useSummaryHost()
+
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
 
 /** Состояние вида: вкладка статуса, сортировка и фильтры переживают уход. */
 const view = useSummaryView()
@@ -152,6 +159,12 @@ async function restoreToCard(saved: SummaryRestore): Promise<void> {
   target?.focus({ preventScroll: true })
 }
 
+/**
+ * Переключатель «Сводка | Граф» (§2.2 п. 1, ADR 0013): «Граф» открывает
+ * глобальный граф командой Obsidian, вкладка сводки остаётся открытой.
+ */
+const graphSwitch = createGraphSwitch({ openGlobalGraph: () => host.navigator.openGlobalGraph() })
+
 /** Причина падения для блока ошибки: текст ошибки шлюза, не повтор заголовка. */
 const errorText = computed(() => error.value instanceof Error ? error.value.message : String(error.value))
 
@@ -206,11 +219,14 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
         tabindex="-1"
         class="text-xl leading-[1.3] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        Сводка
+        {{ resolveText(TEXTS.heading, locale) }}
       </h1>
       <div
-        class="ml-auto flex items-center gap-1"
+        class="ml-auto flex items-center gap-2"
       >
+        <GraphSwitch
+          @select="graphSwitch.select($event)"
+        />
         <ProfilePopover
           :app="host.app"
           :counts="profile.counts.value"
@@ -259,7 +275,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
       class="size-3.5 text-fg-3"
     />
     <span>
-      Показано {{ total }} из {{ statusCount }}
+      {{ shownCount(total, statusCount, locale) }}
     </span>
     <Button
       variant="ghost"
@@ -267,7 +283,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
       class="h-7 text-fg-2"
       @click="view.resetFilters()"
     >
-      Сбросить фильтры
+      {{ resolveText(TEXTS.resetFilters, locale) }}
     </Button>
   </div>
 
@@ -276,7 +292,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
   <section
     v-if="skeletonVisible"
     aria-busy="true"
-    aria-label="Загрузка задач"
+    :aria-label="resolveText(TEXTS.skeletonAria, locale)"
   >
     <div
       class="mb-4 flex flex-col gap-2"
@@ -314,7 +330,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
     <h2
       class="text-base font-semibold text-foreground"
     >
-      Не удалось загрузить задачи
+      {{ resolveText(TEXTS.loadFailed, locale) }}
     </h2>
     <p
       class="max-w-[48ch] text-sm leading-relaxed"
@@ -329,7 +345,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
         aria-hidden="true"
         class="size-4"
       />
-      Повторить
+      {{ resolveText(TEXTS.retry, locale) }}
     </Button>
   </section>
 
@@ -337,7 +353,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
   <EmptyState
     v-else-if="view.hasFilters.value && items.length === 0"
     :icon="PhFunnel"
-    heading="Под эти фильтры ничего не подходит"
+    :heading="resolveText(TEXTS.filteredEmpty, locale)"
     data-testid="filtered-empty"
   >
     <template
@@ -348,7 +364,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
         class="mt-2 text-fg-2"
         @click="view.resetFilters()"
       >
-        Сбросить фильтры
+        {{ resolveText(TEXTS.resetFilters, locale) }}
       </Button>
     </template>
   </EmptyState>
@@ -357,10 +373,9 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
   <EmptyState
     v-else-if="noTasksAtAll"
     :icon="PhSquaresFour"
-    heading="Пока нет задач"
+    :heading="resolveText(TEXTS.noTasks, locale)"
   >
-    Создайте первую — в ней вы записываете шаги, заметки и вопросы по мере
-    работы.
+    {{ resolveText(TEXTS.noTasksBody, locale) }}
     <template
       #action
     >
@@ -372,7 +387,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
           aria-hidden="true"
           class="size-4"
         />
-        Новая задача
+        {{ resolveText(TEXTS.newTask, locale) }}
       </Button>
     </template>
     <template
@@ -381,7 +396,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
       <p
         class="text-xs text-fg-3"
       >
-        или команда Obsidian «TaskContext: Создать задачу»
+        {{ newTaskHint(locale) }}
       </p>
     </template>
   </EmptyState>
@@ -390,7 +405,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
   <EmptyState
     v-else-if="items.length === 0 && view.state.value.status === 'active'"
     :icon="PhCheckCircle"
-    :heading="allDone ? 'Все задачи завершены' : 'Нет задач в работе'"
+    :heading="resolveText(allDone ? TEXTS.allDone : TEXTS.noActive, locale)"
   >
     <template
       #action
@@ -401,7 +416,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
         class="mt-2"
         @click="onStatusChange('completed')"
       >
-        К завершённым
+        {{ resolveText(TEXTS.toCompleted, locale) }}
       </Button>
       <Button
         v-else
@@ -412,7 +427,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
           aria-hidden="true"
           class="size-4"
         />
-        Новая задача
+        {{ resolveText(TEXTS.newTask, locale) }}
       </Button>
     </template>
   </EmptyState>
@@ -421,7 +436,7 @@ const gridClass = 'grid grid-cols-2 gap-3 min-[520px]:grid-cols-[repeat(auto-fil
   <EmptyState
     v-else-if="items.length === 0"
     :icon="PhSquaresFour"
-    :heading="view.state.value.status === 'completed' ? 'Завершённых задач нет' : 'Архив пуст'"
+    :heading="resolveText(view.state.value.status === 'completed' ? TEXTS.noCompleted : TEXTS.emptyArchive, locale)"
   />
 
   <!-- Сетка задач: ряд по самой высокой карточке, все карточки ряда одной

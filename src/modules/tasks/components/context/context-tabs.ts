@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
-import type { TaskTab } from '@/modules/tasks/composables/use-task-tabs'
+import type { BilingualText } from '@/model'
+import { TEXTS } from './context-tabs.texts'
 import LinksPanel from './LinksPanel.vue'
 import NotesPanel from './NotesPanel.vue'
 import PlanPanel from './PlanPanel.vue'
@@ -16,19 +17,22 @@ export const RELATIONS_TAB_ID = 'relations'
 /**
  * Вкладка контекста вместе с её панелью: одна запись подключает и
  * сегмент строки вкладок, и содержимое. Новая вкладка добавляется здесь,
- * без правки разметки каркаса.
+ * без правки разметки каркаса. Подпись двуязычная (ADR 0008): страница
+ * задачи резолвит её в `TaskTab` при отрисовке.
  */
-export interface ContextTab extends TaskTab {
+export interface ContextTab {
+  id: string
+  label: BilingualText
   component: Component
 }
 
 /** Вкладки контекста в порядке дизайна §2.4. */
 export const CONTEXT_TABS: ContextTab[] = [
-  { id: PLAN_TAB_ID, label: 'План', component: PlanPanel },
-  { id: NOTES_TAB_ID, label: 'Заметки', component: NotesPanel },
-  { id: LINKS_TAB_ID, label: 'Ссылки', component: LinksPanel },
-  { id: QUESTIONS_TAB_ID, label: 'Вопросы', component: QuestionsPanel },
-  { id: RELATIONS_TAB_ID, label: 'Связи', component: RelationsPanel },
+  { id: PLAN_TAB_ID, label: TEXTS.plan, component: PlanPanel },
+  { id: NOTES_TAB_ID, label: TEXTS.notes, component: NotesPanel },
+  { id: LINKS_TAB_ID, label: TEXTS.links, component: LinksPanel },
+  { id: QUESTIONS_TAB_ID, label: TEXTS.questions, component: QuestionsPanel },
+  { id: RELATIONS_TAB_ID, label: TEXTS.relations, component: RelationsPanel },
 ]
 
 /** id панели вкладки: `aria-controls` сегмента и сам `tabpanel`. */

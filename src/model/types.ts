@@ -72,6 +72,8 @@ export interface Relation {
   from_id: string
   to_id: string
   type: RelationType
+  /** Пояснение к связи — алиас wikilink (ADR 0010); null — пояснения нет. */
+  explanation: string | null
   created_at: string | null
 }
 
@@ -94,6 +96,8 @@ export interface TaskRelation {
   from_id: string
   to_id: string
   type: RelationType
+  /** Пояснение к связи; связь общая — обе стороны видят одно и то же. */
+  explanation: string | null
   created_at: string | null
   other: RelationTask | null
 }
@@ -222,4 +226,14 @@ export interface TaskRelationCreateRequest {
   type: RelationType
   /** `true` — источник текущая задача, `false` — выбранная. */
   current_is_source?: boolean
+  /** Пояснение к связи; отсутствие и пустая строка означают «пояснения нет». */
+  explanation?: string
+}
+
+/**
+ * Правка пояснения связи (ADR 0010: хранится алиасом ссылки). Пустая строка
+ * законна — стирает пояснение, у ссылки не остаётся алиаса.
+ */
+export interface TaskRelationUpdateRequest {
+  explanation: string
 }

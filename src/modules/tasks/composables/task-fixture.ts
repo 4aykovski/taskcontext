@@ -58,5 +58,5 @@ export function relationFixture(
   type: Relation['type'] = 'relates',
   createdAt = FIXTURE_TIME,
 ): Relation {
-  return { id, from_id: from, to_id: to, type, created_at: createdAt }
+  return { id, from_id: from, to_id: to, type, explanation: null, created_at: createdAt }
 }

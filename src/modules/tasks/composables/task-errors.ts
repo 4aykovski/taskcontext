@@ -1,5 +1,5 @@
-import type { ConflictCode, Locale } from '@/model'
-import { ConflictError, NotFoundError, ValidationError } from '@/model'
+import type { BilingualText, ConflictCode, Locale } from '@/model'
+import { ConflictError, NotFoundError, resolveText, ValidationError } from '@/model'
 
 /**
  * Помощники ошибок модели для интерфейса страницы задачи: прежний
@@ -11,7 +11,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/model'
  */
 
 /** Запасной текст операции, у которой причина не объясняется типом ошибки. */
-export const OPERATION_FAILED_MESSAGE = 'Не удалось выполнить действие'
+export const OPERATION_FAILED_MESSAGE: BilingualText = { ru: 'Не удалось выполнить действие', en: 'The action failed' }
 
 /** Карта «поле → текст правила» из `ValidationError`, строками языка; не ошибка полей — null. */
 export function fieldErrorTexts(cause: unknown, locale: Locale): Record<string, string> | null {
@@ -41,7 +41,7 @@ export function isNotFoundError(cause: unknown): boolean {
 }
 
 /** Текст причины для тоста или формы: конфликт объясняет себя, поля перечисляются, остальное — запасной текст. */
-export function errorText(cause: unknown, fallback: string, locale: Locale): string {
+export function errorText(cause: unknown, fallback: BilingualText, locale: Locale): string {
   if (cause instanceof ConflictError)
     return cause.text[locale]
 
@@ -51,5 +51,5 @@ export function errorText(cause: unknown, fallback: string, locale: Locale): str
       return parts.join('. ')
   }
 
-  return fallback
+  return resolveText(fallback, locale)
 }

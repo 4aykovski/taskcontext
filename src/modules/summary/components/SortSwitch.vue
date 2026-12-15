@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { TaskSort } from '@/shared/data'
 import { PhArrowsDownUp } from '@phosphor-icons/vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS } from '@/shared/ui/toggle-group/segment'
+import { TEXTS } from './sort-switch.texts'
 
 defineProps<{
   /** Выбранный порядок списка. */
@@ -13,11 +16,14 @@ const emit = defineEmits<{
   'update:modelValue': [value: TaskSort]
 }>()
 
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
+
 /** Опции дизайна: «Изменённые» — умолчание, «Дедлайн» — по возрастанию. */
 const options = [
-  { value: 'updated', label: 'Изменённые' },
-  { value: 'deadline', label: 'Дедлайн' },
-] as const
+  { value: 'updated' as const, label: resolveText(TEXTS.updated, locale) },
+  { value: 'deadline' as const, label: resolveText(TEXTS.deadline, locale) },
+]
 </script>
 
 <template>
@@ -30,7 +36,7 @@ const options = [
     type="single"
     :model-value="modelValue"
     :class="SEGMENT_TRACK_CLASS"
-    aria-label="Сортировка задач"
+    :aria-label="resolveText(TEXTS.sortAria, locale)"
     @update:model-value="value => value && emit('update:modelValue', value as TaskSort)"
   >
     <PhArrowsDownUp

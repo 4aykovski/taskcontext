@@ -64,13 +64,19 @@ function requiredLengthRule(requiredKey: FieldRuleKey, lengthKey: FieldRuleKey, 
   }
 }
 
-/** Название задачи, 1–200 после обрезки по краям: обязательно, из одних пробелов считается пустым (тикет #4); #6 и #7 хранят обрезанное название. */
+/** Символы, ломающие wikilink и имя файла: `#` читается подзаголовком ссылки, `[`/`]` ломают скобки, `^` — идентификатор блока, `|` — алиас (ADR 0009, ADR 0010). */
+const TITLE_FORBIDDEN = /[#[\]^|]/
+
+/** Название задачи, 1–200 после обрезки по краям: обязательно, из одних пробелов считается пустым (тикет #4); #6 и #7 хранят обрезанное название. Запрещённые символы отклоняются: название — имя файла и цель связей. */
 export function titleRule(value: string): BilingualText | null {
   const trimmed = value.trim()
   if (trimmed === '') {
     return broken('title_required')
   }
-  return runes(trimmed) > LIMITS.title ? broken('title_max') : null
+  if (runes(trimmed) > LIMITS.title) {
+    return broken('title_max')
+  }
+  return TITLE_FORBIDDEN.test(trimmed) ? broken('title_characters') : null
 }
 
 /** Фокус задачи, до 2000: пустой законен. */
@@ -142,9 +148,18 @@ export function linkTitleRule(value: string): BilingualText | null {
   return lengthRule('link_title_max', LIMITS.linkTitle)(value)
 }
 
-/** Пояснение связи, до 200 (тикет #4): пустое законно. */
+/**
+ * Скобки и переводы строк в пояснении: алиас ссылки `[[…|пояснение]]`
+ * разбирается до первого `]`, а перевод строки рвёт потоковый список
+ * YAML, — запись не удержит такое пояснение, связь осталась бы непрочитанной
+ * (ADR 0010).
+ */
+const RELATION_EXPLANATION_FORBIDDEN = /[[\]\r\n]/
+
+/** Пояснение связи, до 200 и без `[`, `]` и переводов строк (ADR 0010, тикет #4): пустое законно. */
 export function relationExplanationRule(value: string): BilingualText | null {
   return lengthRule('relation_explanation_max', LIMITS.relationExplanation)(value)
+    ?? (RELATION_EXPLANATION_FORBIDDEN.test(value) ? broken('relation_explanation_characters') : null)
 }
 
 /** Календарная дата `YYYY-MM-DD`: по четыре цифры года, месяца и дня, день в границах месяца — как `time.Parse(time.DateOnly)` в Go. */

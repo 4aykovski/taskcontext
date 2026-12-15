@@ -3,6 +3,7 @@ import type { Locale } from '@/model'
 import type { BrokenTaskItem } from '@/shared/data'
 import { PhWarning } from '@phosphor-icons/vue'
 import { resolveText } from '@/model'
+import { TEXTS } from './broken-tasks.texts'
 
 /**
  * Блок нарушенных задач (тикет #14): файлы с маркером, которые не читаются
@@ -25,7 +26,7 @@ const emit = defineEmits<{
 
 <template>
   <section
-    aria-label="Нарушенные файлы задач"
+    :aria-label="resolveText(TEXTS.heading, locale())"
     class="mt-4 flex flex-col gap-2 rounded-[20px] border border-border bg-card px-5 py-4 text-sm text-fg-2"
   >
     <h2
@@ -35,13 +36,12 @@ const emit = defineEmits<{
         aria-hidden="true"
         class="size-4 shrink-0 text-destructive"
       />
-      Нарушенные файлы задач
+      {{ resolveText(TEXTS.heading, locale()) }}
     </h2>
     <p
       class="max-w-[64ch] text-[13px] leading-relaxed"
     >
-      Эти файлы не читаются по правилам формата. Откройте их как markdown и
-      исправьте свойства руками — запись через интерфейс в них отклоняется.
+      {{ resolveText(TEXTS.body, locale()) }}
     </p>
     <button
       v-for="item in items"

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { PhX } from '@phosphor-icons/vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { cn } from '@/shared/lib/utils'
 import { buttonVariants } from '@/shared/ui/button'
 import Button from '@/shared/ui/button/Button.vue'
+import { TEXTS } from './toast.texts'
 import { useToast } from './use-toast'
 
 /**
@@ -12,6 +15,9 @@ import { useToast } from './use-toast'
  * экране: новый заменяет прежний, 5 секунд (состояние — `use-toast`).
  */
 const { toast, runAction, hide } = useToast()
+
+// Язык Obsidian: смена языка применяется перезапуском (ADR 0008).
+const locale = interfaceLocale()
 </script>
 
 <template>
@@ -50,7 +56,7 @@ const { toast, runAction, hide } = useToast()
         <button
           type="button"
           :class="cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'max-md:size-11')"
-          aria-label="Закрыть уведомление"
+          :aria-label="resolveText(TEXTS.close, locale)"
           @click="hide()"
         >
           <PhX

@@ -3,6 +3,7 @@ import type { TaskContextSettings } from './settings'
 import type { TaskGateway } from '@/shared/data'
 import { normalizePath, Plugin, TFile } from 'obsidian'
 import { formatTimestamp } from '@/file'
+import { resolveText } from '@/model'
 import { createTaskGateway } from '@/shared/data'
 import { createObsidianTaskStorage } from '@/shared/data/obsidian-storage'
 import { createUlidGenerator } from '@/shared/data/ulid'
@@ -10,7 +11,9 @@ import { SummaryView } from '@/views/summary-view'
 import { TaskView } from '@/views/task-view'
 import { VIEW_TYPE_SUMMARY, VIEW_TYPE_TASK } from '@/views/view-types'
 import { createHotkeyListener } from './hotkeys/listener'
+import { interfaceLocale } from './modules/tasks/composables/locale'
 import { leafOfTaskFile, leafOfTaskViewFile, registerNavigationCommands } from './navigation/commands'
+import { ENTRY_POINT_TEXTS } from './navigation/entry-point.texts'
 import { OpenInterceptor } from './navigation/intercept'
 import { createNavigator } from './navigation/navigator'
 import { isTaskPath } from './navigation/task-file'
@@ -91,12 +94,16 @@ export default class TaskContextPlugin extends Plugin {
       navigator: this.navigator,
       activeElement: () => document.activeElement,
       openNewTask: () => this.openNewTask(),
+      taskIdForPath: path => gateway.taskIdForPath(path),
     })
 
     // Точки входа ADR 0011: иконка в ленте открывает сводку, контекстное
     // меню файла с маркером предлагает те же пункты, что заголовок вида
-    // задачи, — «Как задача» и «Как markdown».
-    this.addRibbonIcon('layout-list', 'Открыть сводку', () => {
+    // задачи, — «Как задача» и «Как markdown». Подписи ставятся один раз
+    // при загрузке: смена языка Obsidian применяется перезапуском (ADR 0008).
+    const locale = interfaceLocale()
+    const texts = ENTRY_POINT_TEXTS
+    this.addRibbonIcon('layout-list', resolveText(texts.ribbon, locale), () => {
       this.navigator?.openSummary()
     })
 
@@ -107,7 +114,7 @@ export default class TaskContextPlugin extends Plugin {
 
         menu.addItem((item) => {
           item
-            .setTitle('Как задача')
+            .setTitle(resolveText(texts.openAsTask, locale))
             .setIcon('square-kanban')
             .onClick(() => {
               // Активный markdown с этим файлом подменяется в той же вкладке.
@@ -118,7 +125,7 @@ export default class TaskContextPlugin extends Plugin {
 
         menu.addItem((item) => {
           item
-            .setTitle('Как markdown')
+            .setTitle(resolveText(texts.openAsMarkdown, locale))
             .setIcon('file-text')
             .onClick(() => {
               // Вкладка вида задачи переводится своя; не открыт — новая вкладка.

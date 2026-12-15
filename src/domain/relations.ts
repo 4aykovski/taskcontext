@@ -1,5 +1,5 @@
 import type { BilingualText, RelationType, TaskRelationCreateRequest } from '@/model'
-import { FIELD_RULE_TEXTS, ValidationError } from '@/model'
+import { FIELD_RULE_TEXTS, relationExplanationRule, ValidationError } from '@/model'
 
 /**
  * Связи — перенос `internal/model/relation.go` и `relationDirection`
@@ -99,6 +99,24 @@ export function epicWouldCycle(existing: readonly RelationEdge[], fromId: string
     }
   }
   return false
+}
+
+/**
+ * Нормализация пояснения связи (ADR 0010): пробелы по краям срезаются,
+ * пустое — пояснения нет (null). Длина считается символами, не байтами
+ * (`relationExplanationRule`); нарушение — ValidationError по полю
+ * `explanation`. Одна точка нормализации для создания и правки связи.
+ */
+export function relationExplanation(raw: string): string | null {
+  const value = raw.trim()
+  if (value === '')
+    return null
+
+  const problem = relationExplanationRule(value)
+  if (problem !== null)
+    throw new ValidationError({ explanation: problem })
+
+  return value
 }
 
 /**

@@ -3,7 +3,10 @@ import type { TransitionKind } from '../composables/card-transitions'
 import { PhDotsThree } from '@phosphor-icons/vue'
 import { DropdownMenuRoot as DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from 'reka-ui'
 import { ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { usePortalTarget } from '@/views/portal'
+import { TEXTS } from './card-menu.texts'
 
 /**
  * Меню «⋯» в шапке карточки (тикет #14): переходы статуса по состоянию —
@@ -31,6 +34,9 @@ const portalTarget = usePortalTarget()
 
 /** Открытое меню держит триггер подсвеченным; замыкание на выборе — reka-ui. */
 const open = ref(false)
+
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
 </script>
 
 <template>
@@ -45,7 +51,7 @@ const open = ref(false)
            карточного обработчика. -->
       <button
         type="button"
-        aria-label="Действия задачи"
+        :aria-label="resolveText(TEXTS.menuAria, locale)"
         class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
         @click.stop
         @keydown.stop

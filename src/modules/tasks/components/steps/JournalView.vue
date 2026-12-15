@@ -2,28 +2,18 @@
 import type { Step } from '@/model'
 import { PhCheck } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { createDraftRise, createStepExpansion, createStepViewFocus } from '@/modules/tasks/composables/step-expansion'
 import { relativeTimeLabel } from '@/shared/lib/dates'
+import { doneHeading, startedAt, stepNumberLine, TEXTS } from './journal-view.texts'
 import NextStepInput from './NextStepInput.vue'
 import StepChevron from './StepChevron.vue'
 import StepCircle from './StepCircle.vue'
 import StepDescription from './StepDescription.vue'
+import { TEXTS as STEPS_TEXTS } from './steps-section.texts'
 import StepTitle from './StepTitle.vue'
 
-/**
- * Вид «Журнал» (дизайн §2.4.2, вид по умолчанию): карточка текущего шага
- * над плоским логом выполненных. Во время черновика завершения (#24)
- * пунктирная карточка «Шаг завершён — назовите следующий» поднимается
- * наверх с пустой строкой и подсказкой, а завершаемый шаг временно уходит
- * в лог с отметкой «сейчас» (дизайн §2.4.2, §3.4). Подъём играет один раз
- * — при клике по кружку в этом виде: вид, смонтированный с уже открытым
- * черновиком (смена вида «Журнал ↔ Цепочка»), рисует строки как есть —
- * смену вида показывает только обёртка секции. Правка названия
- * и описания (#26) живёт в слотах #23: шеврон справа от названия, описание
- * под ним; в логе описание раскрывается кликом по строке. Заголовок лога
- * «Выполнено N» — #27. У завершённой и архивной задачи вид только для
- * чтения: кружок не кнопка, названия и описания не редактируются.
- */
 const props = defineProps<{
   /** Текущий (открытый) шаг цепочки. */
   current: Step
@@ -62,6 +52,22 @@ const emit = defineEmits<{
   'conflict': []
 }>()
 
+/**
+ * Вид «Журнал» (дизайн §2.4.2, вид по умолчанию): карточка текущего шага
+ * над плоским логом выполненных. Во время черновика завершения (#24)
+ * пунктирная карточка «Шаг завершён — назовите следующий» поднимается
+ * наверх с пустой строкой и подсказкой, а завершаемый шаг временно уходит
+ * в лог с отметкой «сейчас» (дизайн §2.4.2, §3.4). Подъём играет один раз
+ * — при клике по кружку в этом виде: вид, смонтированный с уже открытым
+ * черновиком (смена вида «Журнал ↔ Цепочка»), рисует строки как есть —
+ * смену вида показывает только обёртка секции. Правка названия
+ * и описания (#26) живёт в слотах #23: шеврон справа от названия, описание
+ * под ним; в логе описание раскрывается кликом по строке. Заголовок лога
+ * «Выполнено N» — #27. У завершённой и архивной задачи вид только для
+ * чтения: кружок не кнопка, названия и описания не редактируются.
+ */
+const locale = interfaceLocale()
+
 const stepTitle = ref<InstanceType<typeof StepTitle> | null>(null)
 
 const draftInput = ref<InstanceType<typeof NextStepInput> | null>(null)
@@ -87,11 +93,11 @@ const expansion = createStepExpansion('desc', () => !props.readonly)
 
 /** Время завершения строки лога: краткая форма, полная — в подсказке. */
 function completedLabel(step: Step) {
-  return relativeTimeLabel(step.completed_at ?? '')
+  return relativeTimeLabel(step.completed_at ?? '', locale)
 }
 
 /** «начато …» — полная форма относительного времени (дизайн §6.5). */
-const startedLabel = computed(() => relativeTimeLabel(props.current.started_at).full)
+const startedLabel = computed(() => relativeTimeLabel(props.current.started_at, locale).full)
 
 /** Строки лога: во время черновика завершаемый шаг идёт первым («сейчас»). */
 const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
@@ -119,7 +125,7 @@ const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
       <p
         class="text-[13px] leading-none text-fg-2"
       >
-        Шаг завершён — назовите следующий
+        {{ resolveText(TEXTS.draftCard, locale) }}
       </p>
 
       <NextStepInput
@@ -127,7 +133,7 @@ const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
         drafting
         :intro="riseArmed"
         :text="props.draftText"
-        placeholder="Следующий шаг…"
+        :placeholder="resolveText(STEPS_TEXTS.nextStepPlaceholder, locale)"
         @commit="emit('commit', $event)"
         @leave-empty="emit('leaveEmpty')"
         @escape="emit('escape')"
@@ -150,12 +156,12 @@ const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
           aria-hidden="true"
           class="size-1 rounded-full bg-primary"
         />
-        <span>Шаг {{ props.stepNumber }}</span>
+        <span>{{ stepNumberLine(props.stepNumber, locale) }}</span>
         <span
           class="tabular-nums text-fg-3"
           :title="startedLabel"
         >
-          начато {{ startedLabel }}
+          {{ startedAt(startedLabel, locale) }}
         </span>
       </div>
 
@@ -227,16 +233,11 @@ const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
       <div
         class="flex items-baseline gap-2 border-b border-border px-0.5 pb-2"
       >
+        <!-- Заголовок с числом внутри: «Выполнено 3» / “3 done”. -->
         <span
-          class="text-xs leading-none font-medium text-fg-3"
+          class="text-xs leading-none font-medium tabular-nums text-fg-3"
         >
-          Выполнено
-        </span>
-
-        <span
-          class="text-xs leading-none tabular-nums text-fg-3"
-        >
-          {{ logItems.length }}
+          {{ doneHeading(logItems.length, locale) }}
         </span>
       </div>
 
@@ -275,7 +276,7 @@ const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
               v-if="item.justDone"
               class="shrink-0 text-[13px] tabular-nums text-fg-3"
             >
-              сейчас
+              {{ resolveText(TEXTS.justNow, locale) }}
             </span>
             <span
               v-else

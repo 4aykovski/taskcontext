@@ -2,6 +2,7 @@
 import type { Question, Task } from '@/model'
 import { PhCaretRight, PhCheck, PhTrash } from '@phosphor-icons/vue'
 import { computed, nextTick, ref } from 'vue'
+import { resolveText } from '@/model'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { neighborAfterRemoval } from '@/modules/tasks/composables/neighbor'
 import { useTaskGateway } from '@/modules/tasks/composables/page-host'
@@ -10,6 +11,7 @@ import { errorText, fieldErrorTexts, OPERATION_FAILED_MESSAGE } from '@/modules/
 import { formatTimestamp } from '@/shared/lib/dates'
 import { Button } from '@/shared/ui/button'
 import { showToast } from '@/shared/ui/toast'
+import { resolvedGroup, resolvedLabel, TEXTS } from './questions-panel.texts'
 
 const props = defineProps<{
   /** Документ задачи: вопросы читаются из него. */
@@ -20,6 +22,8 @@ const emit = defineEmits<{
   /** Документ после применённой операции: страница заменяет свой. */
   applied: [task: Task]
 }>()
+
+const locale = interfaceLocale()
 
 /**
  * Вкладка «Вопросы» (дизайн §2.4.3): открытые вопросы списком, решённые —
@@ -53,8 +57,8 @@ const canAdd = computed(() => text.value.trim() !== '' && !pending.value)
 const openCount = computed(() => openQuestionCount(props.task))
 
 /** Подпись «решено 12 дек»: решённый вопрос всегда несёт resolved_at. */
-function resolvedLabel(question: Question): string {
-  return question.resolved_at ? `решено ${formatTimestamp(question.resolved_at)}` : 'решено'
+function resolvedLine(question: Question): string {
+  return resolvedLabel(question.resolved_at ? formatTimestamp(question.resolved_at, locale) : null, locale)
 }
 
 /** Фокус в поле нового вопроса. */
@@ -178,7 +182,7 @@ async function remove(question: Question): Promise<void> {
             for="question-text"
             class="mb-1.5 block text-[13px] font-medium text-fg-2"
           >
-            Новый вопрос
+            {{ resolveText(TEXTS.composerLabel, locale) }}
           </label>
 
           <div
@@ -192,7 +196,7 @@ async function remove(question: Question): Promise<void> {
               maxlength="500"
               autocomplete="off"
               spellcheck="false"
-              placeholder="Что ещё нужно выяснить?"
+              :placeholder="resolveText(TEXTS.composerPlaceholder, locale)"
               class="min-w-0 flex-1 rounded-md border bg-surface-2 px-3 py-1.5 text-sm text-fg placeholder:text-fg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               :class="composerError ? 'border-destructive' : 'border-border-ctrl'"
               :aria-invalid="composerError ? true : undefined"
@@ -204,7 +208,7 @@ async function remove(question: Question): Promise<void> {
               size="sm"
               :disabled="!canAdd"
             >
-              Добавить
+              {{ resolveText(TEXTS.add, locale) }}
             </Button>
           </div>
 
@@ -221,7 +225,7 @@ async function remove(question: Question): Promise<void> {
             id="question-hint"
             class="mt-1 text-xs text-fg-3"
           >
-            Enter — добавить вопрос
+            {{ resolveText(TEXTS.composerHint, locale) }}
           </p>
         </form>
 
@@ -230,7 +234,7 @@ async function remove(question: Question): Promise<void> {
           v-if="openCount === 0"
           class="py-2 text-sm leading-[1.6] text-fg-3"
         >
-          Открытых вопросов нет.
+          {{ resolveText(TEXTS.empty, locale) }}
         </p>
 
         <ul
@@ -248,7 +252,7 @@ async function remove(question: Question): Promise<void> {
               type="button"
               class="group/toggle flex size-8 shrink-0 items-center justify-center rounded-full max-md:size-11"
               aria-pressed="false"
-              aria-label="Отметить вопрос решённым"
+              :aria-label="resolveText(TEXTS.resolveAria, locale)"
               @click="toggle(question)"
             >
               <span
@@ -272,12 +276,12 @@ async function remove(question: Question): Promise<void> {
             <span
               v-if="question.resolved"
               class="shrink-0 text-xs whitespace-nowrap text-fg-3"
-            >{{ resolvedLabel(question) }}</span>
+            >{{ resolvedLine(question) }}</span>
 
             <button
               type="button"
               class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
-              aria-label="Удалить вопрос"
+              :aria-label="resolveText(TEXTS.removeAria, locale)"
               @click="remove(question)"
             >
               <PhTrash
@@ -299,7 +303,7 @@ async function remove(question: Question): Promise<void> {
               :size="16"
               class="shrink-0 text-fg-3 transition-transform duration-150 group-open/details:rotate-90 motion-reduce:transition-none"
             />
-            Решённые ({{ resolvedQuestions.length }})
+            {{ resolvedGroup(resolvedQuestions.length, locale) }}
           </summary>
 
           <ul
@@ -316,7 +320,7 @@ async function remove(question: Question): Promise<void> {
                 type="button"
                 class="group/toggle flex size-8 shrink-0 items-center justify-center rounded-full max-md:size-11"
                 aria-pressed="true"
-                aria-label="Вернуть вопрос в открытые"
+                :aria-label="resolveText(TEXTS.reopenAria, locale)"
                 @click="toggle(question)"
               >
                 <span
@@ -336,12 +340,12 @@ async function remove(question: Question): Promise<void> {
 
               <span
                 class="shrink-0 text-xs whitespace-nowrap text-fg-3"
-              >{{ resolvedLabel(question) }}</span>
+              >{{ resolvedLine(question) }}</span>
 
               <button
                 type="button"
                 class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
-                aria-label="Удалить вопрос"
+                :aria-label="resolveText(TEXTS.removeAria, locale)"
                 @click="remove(question)"
               >
                 <PhTrash

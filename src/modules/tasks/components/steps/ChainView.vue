@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { Step } from '@/model'
 import { computed, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { createDraftRise, createStepExpansion, createStepViewFocus } from '@/modules/tasks/composables/step-expansion'
 import NextStepInput from './NextStepInput.vue'
 import StepChevron from './StepChevron.vue'
 import StepCircle from './StepCircle.vue'
 import StepDescription from './StepDescription.vue'
+import { TEXTS as STEPS_TEXTS } from './steps-section.texts'
 import StepTitle from './StepTitle.vue'
 
 /**
@@ -71,6 +74,8 @@ const emit = defineEmits<{
   /** Конфликт — документ меняли в другом месте: секция перечитывает его молча. */
   'conflict': []
 }>()
+
+const locale = interfaceLocale()
 
 const currentTitle = ref<InstanceType<typeof StepTitle> | null>(null)
 
@@ -140,7 +145,7 @@ const expansion = createStepExpansion('chain-desc', () => !props.readonly)
             drafting
             :intro="riseArmed"
             :text="props.draftText"
-            placeholder="Следующий шаг…"
+            :placeholder="resolveText(STEPS_TEXTS.nextStepPlaceholder, locale)"
             @commit="emit('commit', $event)"
             @leave-empty="emit('leaveEmpty')"
             @escape="emit('escape')"
@@ -366,7 +371,7 @@ const expansion = createStepExpansion('chain-desc', () => !props.readonly)
             ref="draftInput"
             bare
             :text="props.firstStepTitle"
-            placeholder="Назовите первый шаг"
+            :placeholder="resolveText(STEPS_TEXTS.firstStepPlaceholder, locale)"
             @create="emit('create', $event)"
             @update:text="emit('update:firstStepTitle', $event)"
           />

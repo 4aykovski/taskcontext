@@ -1,28 +1,27 @@
+import type { Locale } from '@/model'
+
 /**
  * Календарная арифметика поля «Дедлайн»: локальные даты без времени,
- * API-формат `YYYY-MM-DD`, неделя с понедельника — интерфейс русский.
- * Чистые функции без DOM: расчёт сетки месяца и переходы по дням/месяцам
- * тестируются отдельно от календаря.
+ * API-формат `YYYY-MM-DD`, неделя с понедельника. Чистые функции без DOM и
+ * без Obsidian: `moment` сюда нельзя, поэтому таблицы дней недели и месяцев
+ * на двух языках интерфейса живут здесь, а язык — явный параметр. Расчёт
+ * сетки месяца и переходы по дням/месяцам тестируются отдельно от календаря.
  */
 
 /** Короткие подписи дней недели в шапке календаря (понедельник первый). */
-export const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const
+export const WEEKDAYS: Record<Locale, readonly string[]> = {
+  ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+  en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+}
 
-/** Полные названия месяцев для шапки календаря. */
-export const MONTHS = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const
+/** Полные названия месяцев для шапки календаря — экспортированы ради теста-обхода реестров. */
+export const MONTHS: Record<Locale, readonly string[]> = {
+  ru: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+}
+
+/** Тег `Intl` для языка интерфейса: полная подпись дня собирается им. */
+const INTL_TAGS: Record<Locale, string> = { ru: 'ru-RU', en: 'en-US' }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -102,14 +101,18 @@ export function monthGrid(year: number, month: number): Date[] {
   return Array.from({ length: 42 }, (_, index) => addDays(start, index))
 }
 
-/** «Декабрь 2026» для шапки календаря. */
-export function monthTitle(year: number, month: number): string {
-  return `${MONTHS[month]} ${year}`
+/** «Декабрь 2026» / «December 2026» для шапки календаря. */
+export function monthTitle(year: number, month: number, locale: Locale): string {
+  return `${MONTHS[locale][month]} ${year}`
 }
 
-/** Полная подпись дня для `aria-label`: «10 декабря 2026». */
-export function fullDateLabel(date: Date): string {
-  return new Intl.DateTimeFormat('ru-RU', {
+/**
+ * Полная подпись дня для `aria-label`: «10 декабря 2026 г.» по-русски —
+ * месяц в родительном падеже, «December 10, 2026» по-английски. Склонение
+ * собирает `Intl` по тегу языка: таблицы падежных форм календарю не нужны.
+ */
+export function fullDateLabel(date: Date, locale: Locale): string {
+  return new Intl.DateTimeFormat(INTL_TAGS[locale], {
     day: 'numeric',
     month: 'long',
     year: 'numeric',

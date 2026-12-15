@@ -12,10 +12,10 @@ import { inject } from 'vue'
  */
 
 /** Ключ inject для зависимостей вкладки «Связи». */
-export const RELATIONS_DEPS: InjectionKey<{ gateway: Pick<TaskGateway, 'createRelation' | 'deleteRelation'>, navigator: RelationNavigator }> = Symbol('taskcontext:relations-deps')
+export const RELATIONS_DEPS: InjectionKey<{ gateway: Pick<TaskGateway, 'createRelation' | 'deleteRelation' | 'updateRelation'>, navigator: RelationNavigator }> = Symbol('taskcontext:relations-deps')
 
 /** Зависимости из внедрения; вне вида вкладка не существует. */
-export function useRelationsDeps(): { gateway: Pick<TaskGateway, 'createRelation' | 'deleteRelation'>, navigator: RelationNavigator } {
+export function useRelationsDeps(): { gateway: Pick<TaskGateway, 'createRelation' | 'deleteRelation' | 'updateRelation'>, navigator: RelationNavigator } {
   const deps = inject(RELATIONS_DEPS)
 
   if (deps === undefined)

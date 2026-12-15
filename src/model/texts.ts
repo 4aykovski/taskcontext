@@ -20,6 +20,7 @@ export interface BilingualText {
 export type FieldRuleKey
   = | 'title_required'
     | 'title_max'
+    | 'title_characters'
     | 'focus_max'
     | 'category_max'
     | 'tags_max'
@@ -41,6 +42,7 @@ export type FieldRuleKey
     | 'link_url'
     | 'link_title_max'
     | 'relation_explanation_max'
+    | 'relation_explanation_characters'
     | 'relation_self_reference'
     | 'relation_type_unknown'
 
@@ -53,6 +55,10 @@ export const FIELD_RULE_TEXTS: Record<FieldRuleKey, BilingualText> = {
   title_max: {
     ru: 'Название не может быть длиннее 200 символов',
     en: 'The title cannot be longer than 200 characters',
+  },
+  title_characters: {
+    ru: 'Название не может содержать `#`, `[`, `]`, `^` и `|` — по названию задача находится и связывается',
+    en: 'The title cannot contain `#`, `[`, `]`, `^` or `|` — tasks are found and linked by their title',
   },
   focus_max: {
     ru: 'Фокус не может быть длиннее 2000 символов',
@@ -137,6 +143,10 @@ export const FIELD_RULE_TEXTS: Record<FieldRuleKey, BilingualText> = {
   relation_explanation_max: {
     ru: 'Пояснение не может быть длиннее 200 символов',
     en: 'The explanation cannot be longer than 200 characters',
+  },
+  relation_explanation_characters: {
+    ru: 'Пояснение не может содержать `[`, `]` и переводы строк — они не удерживаются записью связи',
+    en: 'The explanation cannot contain `[`, `]` or line breaks — the relation entry cannot hold them',
   },
   relation_self_reference: {
     ru: 'Задача не может быть связана сама с собой',

@@ -3,10 +3,13 @@ import type { TransitionKind } from '../composables/card-transitions'
 import type { TaskCard } from '@/model'
 import { PhArchive, PhCalendarBlank, PhCheckCircle, PhFolder, PhNetwork, PhStack } from '@phosphor-icons/vue'
 import { computed } from 'vue'
-import { deadlineLabel, formatTimestamp, relativeTimeLabel } from '@/shared/lib/dates'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
+import { deadlineLabel, relativeTimeLabel } from '@/shared/lib/dates'
 import { Kbd } from '@/shared/ui/kbd'
 import { cardMenuItems } from '../composables/card-transitions'
 import CardMenu from './CardMenu.vue'
+import { archivedLine, completedLine, relationsLabel, TEXTS, updatedLabel } from './task-card.texts'
 
 /** `number` — цифра хоткея на карточках сводки с номером (первые десять); без номера разметки нет. */
 const props = defineProps<{
@@ -23,17 +26,30 @@ const emit = defineEmits<{
   transition: [kind: TransitionKind]
 }>()
 
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
+
 /** Дедлайн словами пользователя; нет дедлайна — нет и места в подвале. */
-const deadline = computed(() => deadlineLabel(props.task.deadline))
+const deadline = computed(() => deadlineLabel(props.task.deadline, locale))
 
 /** Первый тег; остальные живут на странице задачи. */
 const firstTag = computed(() => props.task.tags[0] ?? null)
 
 /** Время изменения: компактное на карточке, полное — в подсказке. */
-const updated = computed(() => relativeTimeLabel(props.task.updated_at))
+const updated = computed(() => relativeTimeLabel(props.task.updated_at, locale))
+
+/** Строки статуса: «Завершена 10 дек» / «В архиве с 10 дек». */
+const completed = computed(() => (props.task.completed_at ? completedLine(props.task.completed_at, locale) : ''))
+const archived = computed(() => (props.task.archived_at ? archivedLine(props.task.archived_at, locale) : ''))
+
+/** Подсказка и подпись счётчика связей. */
+const relations = computed(() => relationsLabel(props.task.relations_count, locale))
+
+/** Подсказка и подпись времени изменения. */
+const updatedTitle = computed(() => updatedLabel(updated.value.full, locale))
 
 /** Пункты меню «⋯» по статусу карточки. */
-const menuItems = computed(() => cardMenuItems(props.task.status))
+const menuItems = computed(() => cardMenuItems(props.task.status, locale))
 
 /** Открытие с клавиатуры: карточка — кнопка с role="button". */
 function onKeydown(event: KeyboardEvent): void {
@@ -101,7 +117,7 @@ function onKeydown(event: KeyboardEvent): void {
               :size="11"
               class="shrink-0 text-primary"
             />
-            <span>Эпик</span>
+            <span>{{ resolveText(TEXTS.epic, locale) }}</span>
           </span>
           <CardMenu
             :items="menuItems"
@@ -129,7 +145,7 @@ function onKeydown(event: KeyboardEvent): void {
             aria-hidden="true"
             class="size-4 shrink-0 text-success"
           />
-          <span>Завершена {{ task.completed_at ? formatTimestamp(task.completed_at) : '' }}</span>
+          <span>{{ completed }}</span>
         </p>
 
         <p
@@ -140,7 +156,7 @@ function onKeydown(event: KeyboardEvent): void {
             aria-hidden="true"
             class="size-4 shrink-0 text-fg-3"
           />
-          <span>В архиве с {{ task.archived_at ? formatTimestamp(task.archived_at) : '' }}</span>
+          <span>{{ archived }}</span>
         </p>
 
         <p
@@ -164,7 +180,7 @@ function onKeydown(event: KeyboardEvent): void {
             aria-hidden="true"
             class="mt-[3px] size-3.5 shrink-0 rounded-full border-[1.5px] border-dashed border-border-ctrl @min-[256px]:size-[15px]"
           />
-          <span>Шаг не назван</span>
+          <span>{{ resolveText(TEXTS.noStep, locale) }}</span>
         </p>
       </div>
 
@@ -206,8 +222,8 @@ function onKeydown(event: KeyboardEvent): void {
         >
           <span
             v-if="task.relations_count > 0"
-            :title="`Связей: ${task.relations_count}`"
-            :aria-label="`Связей: ${task.relations_count}`"
+            :title="relations"
+            :aria-label="relations"
             class="inline-flex items-center gap-1 tabular-nums"
           >
             <PhNetwork
@@ -218,8 +234,8 @@ function onKeydown(event: KeyboardEvent): void {
           </span>
           <time
             :datetime="task.updated_at"
-            :title="`Изменено ${updated.full}`"
-            :aria-label="`Изменено ${updated.full}`"
+            :title="updatedTitle"
+            :aria-label="updatedTitle"
             class="shrink-0 whitespace-nowrap"
           >{{ updated.short }}</time>
         </span>

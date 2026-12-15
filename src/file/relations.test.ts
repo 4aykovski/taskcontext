@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test'
+import { LIMITS, relationExplanationRule } from '@/model/rules'
+import { FIELD_RULE_TEXTS } from '@/model/texts'
 import { parseTaskFile } from './parse'
 import { parseWikilink, readFileRelations, wikilinkFor, writeRelationKey } from './relations'
 
@@ -48,6 +50,57 @@ describe('parseWikilink', () => {
 describe('wikilinkFor', () => {
   it('каноническая запись новой связи — без алиаса', () => {
     expect(wikilinkFor('Запуск интерфейса TaskContext v1')).toBe('[[Запуск интерфейса TaskContext v1]]')
+  })
+
+  it('с пояснением пишет алиас после `|` (ADR 0010)', () => {
+    expect(wikilinkFor('Запуск интерфейса TaskContext v1', 'нужна общая командная строка'))
+      .toBe('[[Запуск интерфейса TaskContext v1|нужна общая командная строка]]')
+  })
+
+  it('пояснения нет (null) — запись без алиаса', () => {
+    expect(wikilinkFor('Задача', null)).toBe('[[Задача]]')
+  })
+})
+
+/**
+ * Круг записи (ADR 0010): пояснение живёт алиасом ссылки, поэтому всё,
+ * что пропускает правило поля, обязано пройти `wikilinkFor` →
+ * `parseWikilink` без потерь — иначе связь создаётся «успешно», а из
+ * файла не читается. Обратная сторона круга — правило отвергает то, чего
+ * запись не удержит: скобки рвут разбор `[[…]]`, переводы строк —
+ * потоковый список YAML.
+ */
+describe('круг пояснения: правило → запись → разбор', () => {
+  it('всё, что принимает правило, разбирается обратно с тем же алиасом', () => {
+    const explanations = [
+      'нужна общая командная строка',
+      'см. тикет 12',
+      'кавычки "внутри" и апостроф',
+      'решётка # и вертикальная | черта',
+      '… многоточие, тире — и эмодзи 🎉',
+      'a'.repeat(LIMITS.relationExplanation),
+    ]
+
+    for (const explanation of explanations) {
+      expect(relationExplanationRule(explanation)).toBeNull()
+      expect(parseWikilink(wikilinkFor('Задача', explanation))).toEqual({ linkpath: 'Задача', alias: explanation })
+    }
+  })
+
+  it('скобки и переводы строк правило отвергает до записи', () => {
+    const explanations = [
+      ']',
+      '[',
+      'см. [1]',
+      '[[внутри]]',
+      'строка\nвторая',
+      'возврат\rкаретки',
+      'конец\r\nстроки',
+    ]
+
+    for (const explanation of explanations) {
+      expect(relationExplanationRule(explanation)).toEqual(FIELD_RULE_TEXTS.relation_explanation_characters)
+    }
   })
 })
 

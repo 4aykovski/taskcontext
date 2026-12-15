@@ -62,6 +62,20 @@ describe('titleRule — название 1–200', () => {
   it('из одних пробелов нарушение обязательности важнее длины', () => {
     expectRuleKey(titleRule(' '.repeat(LIMITS.title + 1)), 'title_required')
   })
+
+  it('решётка, скобки, циркумфлекс и вертикальная черта отклоняются: название — имя файла и цель связей', () => {
+    for (const bad of ['C# рефакторинг', 'План [черновик]', 'Список] задач', 'Сдвиг ^2', 'Что? | Почему?', '[[вики]]']) {
+      expectRuleKey(titleRule(bad), 'title_characters')
+    }
+  })
+
+  it('лимит важнее запрещённых символов: 201 символ с решёткой — нарушение лимита', () => {
+    expectRuleKey(titleRule(`#${'я'.repeat(LIMITS.title)}`), 'title_max')
+  })
+
+  it('название без запрещённых символов валидно', () => {
+    expect(titleRule('C плюс плюс — рефакторинг')).toBeNull()
+  })
 })
 
 describe('focusRule — фокус до 2000', () => {
@@ -249,5 +263,18 @@ describe('relationExplanationRule — пояснение связи до 200', (
     expect(relationExplanationRule('я')).toBeNull()
     expect(relationExplanationRule(ru(LIMITS.relationExplanation))).toBeNull()
     expectRuleKey(relationExplanationRule(ru(LIMITS.relationExplanation + 1)), 'relation_explanation_max')
+  })
+
+  it('скобки рвут разбор ссылки `[[…|пояснение]]` — нарушение символов (ADR 0010)', () => {
+    expectRuleKey(relationExplanationRule(']'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('['), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('см. [1]'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('[[внутри]]'), 'relation_explanation_characters')
+  })
+
+  it('переводы строк рвут потоковый список свойств — нарушение символов (ADR 0010)', () => {
+    expectRuleKey(relationExplanationRule('строка\nвторая'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('возврат\rкаретки'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('конец\r\nстроки'), 'relation_explanation_characters')
   })
 })

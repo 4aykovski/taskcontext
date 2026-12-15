@@ -333,7 +333,7 @@ describe('черновик завершения (машина состояний
     // Сеть недоступна: черновик остаётся на экране с набранным названием.
     expect(flow.state.pending.value).toEqual({ taskId: document.id, stepId: document.current_step!.id })
     expect(calls.reload).toBe(0)
-    expect(useToast().toast.value).toMatchObject({ message: OPERATION_FAILED_MESSAGE })
+    expect(useToast().toast.value).toMatchObject({ message: OPERATION_FAILED_MESSAGE.ru })
   })
 
   it('поздний ответ по задаче A не заменяет документ открытой задачи B', async () => {
@@ -485,7 +485,7 @@ describe('черновик завершения (машина состояний
 
     expect(calls.reload).toBe(0)
     expect(calls.apply).toHaveLength(1)
-    expect(useToast().toast.value).toMatchObject({ message: OPERATION_FAILED_MESSAGE })
+    expect(useToast().toast.value).toMatchObject({ message: OPERATION_FAILED_MESSAGE.ru })
   })
 
   it('после тоста отменить нечем: действие ушло вместе с тостом', async () => {
@@ -514,6 +514,7 @@ describe('черновик завершения (машина состояний
 
     const autosave = createDescriptionAutosave({
       taskId,
+      locale: 'ru',
       save: (text) => {
         order.push(`save:${text}`)
 

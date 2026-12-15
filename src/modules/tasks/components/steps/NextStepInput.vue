@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { trackWindowFocus } from '@/modules/tasks/composables/window-focus'
+import { TEXTS } from './next-step-input.texts'
 
 /**
  * Пустая строка шага (дизайн §2.4.2): некнопочный кружок с границей
@@ -54,6 +57,8 @@ const emit = defineEmits<{
   /** Набранный текст внешнего хранилища: секция держит его для обоих видов. */
   'update:text': [title: string]
 }>()
+
+const locale = interfaceLocale()
 
 const inputElement = ref<HTMLInputElement | null>(null)
 
@@ -199,7 +204,7 @@ function onFocusout() {
         class="mt-1 text-[13px] leading-none text-fg-2"
         :class="hintBlinks > 0 ? 'animate-step-hint-blink' : (props.intro ? 'animate-step-hint-appear' : '')"
       >
-        Ждёт названия следующего шага
+        {{ resolveText(TEXTS.hint, locale) }}
       </p>
     </div>
   </div>

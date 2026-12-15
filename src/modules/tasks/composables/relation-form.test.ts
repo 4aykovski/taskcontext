@@ -13,7 +13,7 @@ import { hideToast, useToast } from '@/shared/ui/toast'
 import { setToastClock } from '@/shared/ui/toast/use-toast'
 import { neighborAfterRemoval } from './neighbor'
 import { createRelationRemoval } from './relation-delete'
-import { createRelationForm, relationErrorText, relationRequestBody } from './relation-form'
+import { createRelationForm, FALLBACK_TEXTS, relationErrorText, relationRequestBody } from './relation-form'
 
 const OTHER = '01ARZ3NDEKTSV4RRFFQ6G00002'
 
@@ -48,9 +48,28 @@ describe('relationRequestBody — заявка из состояния форм�
       targetId: ref(OTHER),
       type: ref('blocks'),
       currentIsSource: ref(true),
+      explanation: ref(''),
     })
 
     expect(form).toEqual({ target_id: OTHER, type: 'blocks', current_is_source: true })
+  })
+
+  it('непустое пояснение попадает в заявку, пустое — нет', () => {
+    const filled = relationRequestBody({
+      targetId: ref(OTHER),
+      type: ref('relates'),
+      currentIsSource: ref(false),
+      explanation: ref('  зачем связь  '),
+    })
+    expect(filled.explanation).toBe('  зачем связь  ')
+
+    const empty = relationRequestBody({
+      targetId: ref(OTHER),
+      type: ref('relates'),
+      currentIsSource: ref(false),
+      explanation: ref(''),
+    })
+    expect('explanation' in empty).toBe(false)
   })
 })
 
@@ -59,7 +78,7 @@ describe('createRelationForm — отправка', () => {
     const gateway = await makeGateway()
     const task = ref(await taskOf(gateway, 'Задача'))
     const other = await taskOf(gateway, 'Соседняя задача')
-    const form = createRelationForm({ task, gateway })
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
 
     form.targetId.value = other.id
     form.type.value = 'relates'
@@ -80,7 +99,7 @@ describe('createRelationForm — отправка', () => {
   it('ошибка правила — текст под формой по полю', async () => {
     const gateway = await makeGateway()
     const task = ref(await taskOf(gateway, 'Задача'))
-    const form = createRelationForm({ task, gateway })
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
 
     form.targetId.value = task.value.id
     expect(await form.submit()).toBe(false)
@@ -93,7 +112,7 @@ describe('createRelationForm — отправка', () => {
     const task = ref(await taskOf(gateway, 'Задача'))
     const other = await taskOf(gateway, 'Соседняя задача')
     await gateway.createRelation(task.value.id, { target_id: other.id, type: 'relates' })
-    const form = createRelationForm({ task, gateway })
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
 
     form.targetId.value = other.id
     form.type.value = 'relates'
@@ -104,7 +123,7 @@ describe('createRelationForm — отправка', () => {
   it('пустая цель не отправляется', async () => {
     const gateway = await makeGateway()
     const task = ref(await taskOf(gateway, 'Задача'))
-    const form = createRelationForm({ task, gateway })
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
 
     expect(form.canAdd.value).toBe(false)
     expect(await form.submit()).toBe(false)
@@ -128,7 +147,7 @@ describe('createRelationForm — отправка', () => {
   it('сброс возвращает тип и роль к исходным', async () => {
     const gateway = await makeGateway()
     const task = ref(await taskOf(gateway, 'Задача'))
-    const form = createRelationForm({ task, gateway })
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
 
     form.type.value = 'blocks'
     form.currentIsSource.value = true
@@ -161,7 +180,7 @@ describe('relationErrorText — тексты ошибок', () => {
   })
 
   it('NotFoundError без двуязычного текста — прежнее сообщение', () => {
-    expect(relationErrorText(new NotFoundError('Шаг не найден'))).toBe('Шаг не найден')
+    expect(relationErrorText(new NotFoundError('Шаг не найден'), 'ru')).toBe('Шаг не найден')
   })
 
   it('нарушенный файл задачи — запасной текст на выбранном языке', () => {
@@ -172,8 +191,59 @@ describe('relationErrorText — тексты ошибок', () => {
   })
 
   it('прочее — запасной текст на выбранном языке', () => {
-    expect(relationErrorText(new Error('boom'))).toBe('Не удалось выполнить операцию')
+    expect(relationErrorText(new Error('boom'), 'ru')).toBe(FALLBACK_TEXTS.failed.ru)
     expect(relationErrorText(new Error('boom'), 'en')).toBe('The operation failed')
+  })
+})
+
+describe('createRelationForm — пояснение связи', () => {
+  it('создаёт связь с пояснением и чистит поле вместе с целью', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+    const other = await taskOf(gateway, 'Соседняя задача')
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
+
+    form.targetId.value = other.id
+    form.type.value = 'relates'
+    form.explanation.value = '  зачем связь  '
+
+    expect(await form.submit()).toBe(true)
+    expect(form.targetId.value).toBe('')
+    expect(form.explanation.value).toBe('')
+    expect(form.explanationError.value).toBeNull()
+
+    const saved = await gateway.getTask(task.value.id)
+    expect(saved.relations[0]!.explanation).toBe('зачем связь')
+  })
+
+  it('ошибка длины — под полем отдельно от ошибки формы', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+    const other = await taskOf(gateway, 'Соседняя задача')
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
+
+    form.targetId.value = other.id
+    form.type.value = 'relates'
+    form.explanation.value = 'п'.repeat(201)
+
+    expect(await form.submit()).toBe(false)
+    expect(form.explanationError.value).toBe('Пояснение не может быть длиннее 200 символов')
+    expect(form.error.value).toBeNull()
+    // Цель на месте: связь не создана.
+    expect(form.targetId.value).toBe(other.id)
+  })
+
+  it('сброс чистит пояснение и его ошибку', async () => {
+    const gateway = await makeGateway()
+    const task = ref(await taskOf(gateway, 'Задача'))
+    const form = createRelationForm({ task, gateway, locale: 'ru' })
+
+    form.explanation.value = 'зачем'
+    form.explanationError.value = 'ошибка'
+    form.reset()
+
+    expect(form.explanation.value).toBe('')
+    expect(form.explanationError.value).toBeNull()
   })
 })
 
@@ -186,7 +256,7 @@ describe('createRelationRemoval — удаление с отменой', () => {
     await gateway.createRelation(task.id, { target_id: other.id, type: 'epic' })
     const relation = (await gateway.getTask(task.id)).relations[0]!
 
-    const removal = createRelationRemoval({ gateway })
+    const removal = createRelationRemoval({ gateway, locale: 'ru' })
     expect(await removal.remove(task, relation)).toBe(true)
 
     const { toast, runAction } = useToast()
@@ -201,6 +271,25 @@ describe('createRelationRemoval — удаление с отменой', () => {
     expect(restored?.type).toBe('epic')
   })
 
+  it('отмена восстанавливает связь с пояснением', async () => {
+    const gateway = await makeGateway()
+    const task = await taskOf(gateway, 'Задача')
+    const other = await taskOf(gateway, 'Соседняя задача')
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates', explanation: 'зачем связь' })
+    const relation = (await gateway.getTask(task.id)).relations[0]!
+
+    const removal = createRelationRemoval({ gateway, locale: 'ru' })
+    expect(await removal.remove(task, relation)).toBe(true)
+    expect(removal.undoRequest(task, relation)?.explanation).toBe('зачем связь')
+
+    const { runAction } = useToast()
+    runAction()
+    await removal.undo.value
+    const restored = (await gateway.getTask(task.id)).relations[0]
+    expect(restored?.explanation).toBe('зачем связь')
+    expect(restored?.other?.id).toBe(other.id)
+  })
+
   it('связь с пропавшим соседом удаляется без отмены — пересоздавать нечего', async () => {
     const gateway = await makeGateway()
     const task = await taskOf(gateway, 'Задача')
@@ -208,7 +297,7 @@ describe('createRelationRemoval — удаление с отменой', () => {
     await gateway.createRelation(task.id, { target_id: other.id, type: 'relates' })
     const missing: TaskRelation = { ...(await gateway.getTask(task.id)).relations[0]!, other: null }
 
-    const removal = createRelationRemoval({ gateway })
+    const removal = createRelationRemoval({ gateway, locale: 'ru' })
     expect(await removal.remove(task, missing)).toBe(true)
 
     const { toast } = useToast()
@@ -223,12 +312,15 @@ describe('createRelationRemoval — удаление с отменой', () => {
     await gateway.createRelation(task.id, { target_id: other.id, type: 'relates' })
     const relation = (await gateway.getTask(task.id)).relations[0]!
 
-    const removal = createRelationRemoval({ gateway: {
-      createRelation: gateway.createRelation,
-      deleteRelation: async () => {
-        throw new ValidationError({ target_id: { ru: 'нельзя', en: 'no' } })
+    const removal = createRelationRemoval({
+      gateway: {
+        createRelation: gateway.createRelation,
+        deleteRelation: async () => {
+          throw new ValidationError({ target_id: { ru: 'нельзя', en: 'no' } })
+        },
       },
-    } })
+      locale: 'ru',
+    })
     expect(await removal.remove(task, relation)).toBe(false)
 
     const { toast } = useToast()
@@ -247,12 +339,15 @@ describe('createRelationRemoval — удаление с отменой', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const removal = createRelationRemoval({ gateway: {
-      createRelation: gateway.createRelation,
-      deleteRelation: async () => {
-        await gate
+    const removal = createRelationRemoval({
+      gateway: {
+        createRelation: gateway.createRelation,
+        deleteRelation: async () => {
+          await gate
+        },
       },
-    } })
+      locale: 'ru',
+    })
 
     const first = removal.remove(task, relation)
     expect(await removal.remove(task, relation)).toBe(false)

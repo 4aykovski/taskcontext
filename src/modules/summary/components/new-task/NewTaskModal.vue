@@ -3,7 +3,7 @@ import type { Task } from '@/model'
 import { PhCircleNotch } from '@phosphor-icons/vue'
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { nextTick } from 'vue'
-import { ValidationError } from '@/model'
+import { resolveText, ValidationError } from '@/model'
 import { TaskFormFields } from '@/modules/tasks/components'
 import { buildCreateRequest } from '@/modules/tasks/composables/create-request'
 import { useFormSuggestions } from '@/modules/tasks/composables/form-suggestions'
@@ -13,6 +13,7 @@ import { showToast } from '@/shared/ui/toast'
 import { usePortalTarget } from '@/views/portal'
 import { useNewTaskForm } from '../../composables/use-new-task-form'
 import { useSummaryHost } from '../../host'
+import { TEXTS } from './new-task-modal.texts'
 
 /**
  * Окно «Новая задача» (дизайн §2.5, тикет #14): reka-ui Dialog с порталом
@@ -69,7 +70,7 @@ async function create(): Promise<void> {
     else {
       // Ошибка записи (нарушенный файл, диск) — не карта полей: показываем
       // причину тостом, окно остаётся открытым.
-      showToast(errorText(cause, 'Не удалось создать задачу', host.locale()))
+      showToast(errorText(cause, TEXTS.failed, host.locale()))
     }
   }
   finally {
@@ -92,12 +93,12 @@ async function create(): Promise<void> {
         <DialogTitle
           class="text-xl leading-[1.3] font-semibold text-foreground"
         >
-          Новая задача
+          {{ resolveText(TEXTS.title, host.locale()) }}
         </DialogTitle>
         <DialogDescription
           class="sr-only"
         >
-          Создайте задачу: название, фокус, категория, дедлайн и теги
+          {{ resolveText(TEXTS.description, host.locale()) }}
         </DialogDescription>
 
         <TaskFormFields
@@ -115,7 +116,7 @@ async function create(): Promise<void> {
             variant="outline"
             @click="open = false"
           >
-            Отмена
+            {{ resolveText(TEXTS.cancel, host.locale()) }}
           </Button>
           <Button
             :disabled="submitting"
@@ -127,7 +128,7 @@ async function create(): Promise<void> {
               aria-hidden="true"
               class="size-4 animate-spin"
             />
-            {{ submitting ? 'Создание…' : 'Создать' }}
+            {{ submitting ? resolveText(TEXTS.creating, host.locale()) : resolveText(TEXTS.create, host.locale()) }}
           </Button>
         </div>
       </DialogContent>

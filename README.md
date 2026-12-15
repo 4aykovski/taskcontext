@@ -24,11 +24,13 @@ A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markd
 | Questions | Open questions, marked resolved once answered                       |
 | Relations | Links to other tasks: epic, blocked by, related                     |
 
-Tasks are collected in a summary grid with filters by category and tags, found through a command line and connected on the graph.
+Tasks are collected in a summary grid with filters by category and tags, found with Obsidian's quick switcher and search, and connected on the graph.
 
 ## Where the data lives
 
 Tasks are plain Markdown files in your vault, marked with the `taskcontext: task` property. The plugin owns its own properties and sections and leaves everything else in the note untouched. Relations between tasks are ordinary `[[wikilinks]]` in properties, so Obsidian's graph and backlinks see them as well. You can read and edit the files without the plugin.
+
+On the native graph, status groups are graph groups with a property search like `["status":active]` (values `active`, `completed`, `archived`); edge direction shows once you enable "Arrows" in the graph settings. The plugin does not touch the graph depth or any other part of its look.
 
 Decisions are recorded as ADRs in [`docs/adr`](docs/adr).
 

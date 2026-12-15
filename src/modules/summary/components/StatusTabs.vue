@@ -2,7 +2,10 @@
 import type { TaskStatus } from '@/model'
 import type { TaskStatusCounts } from '@/shared/data'
 import { ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { STATUS_TABS } from '../statuses'
+import { TEXTS } from './status-tabs.texts'
 
 const props = defineProps<{
   /** Счётчики трёх статусов владельца из ответа списка — без фильтров. */
@@ -14,6 +17,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: TaskStatus]
 }>()
+
+/** Язык Obsidian: смена языка применяется перезапуском (ADR 0008). */
+const locale = interfaceLocale()
 
 /** Вкладки в порядке дизайна: точка состояния своя у каждой (§2.2 п. 2). */
 const tabs = STATUS_TABS
@@ -54,7 +60,7 @@ function onKeydown(event: KeyboardEvent, value: TaskStatus): void {
        тач-зону до 44px на мобильной (§5.3), как чипы фильтров. -->
   <div
     class="flex items-end gap-1 max-[900px]:w-full"
-    aria-label="Статус задач"
+    :aria-label="resolveText(TEXTS.tabsAria, locale)"
     role="radiogroup"
     @keydown="onKeydown($event, modelValue)"
   >
@@ -75,7 +81,7 @@ function onKeydown(event: KeyboardEvent, value: TaskStatus): void {
         class="size-2 shrink-0 rounded-full"
         :class="tab.dot"
       />
-      <span>{{ tab.label }}</span>
+      <span>{{ resolveText(tab.label, locale) }}</span>
       <span
         class="min-w-4 rounded-full bg-surface-2 px-1 py-0.5 text-center text-xs leading-none text-fg-2 min-[520px]:px-1.5"
       >{{ count(tab.value) }}</span>

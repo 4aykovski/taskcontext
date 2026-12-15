@@ -2,6 +2,7 @@
 import type { Link, Task, TaskLinkCreateRequest } from '@/model'
 import { PhArrowSquareOut, PhTrash } from '@phosphor-icons/vue'
 import { computed, nextTick, ref } from 'vue'
+import { resolveText } from '@/model'
 import { withCreatedLink, withoutLink } from '@/modules/tasks/composables/link-changes'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { neighborAfterRemoval } from '@/modules/tasks/composables/neighbor'
@@ -10,6 +11,7 @@ import { errorText, fieldErrorTexts, OPERATION_FAILED_MESSAGE } from '@/modules/
 import { linkDomain } from '@/shared/lib/url'
 import { Button } from '@/shared/ui/button'
 import { showToast } from '@/shared/ui/toast'
+import { removeAria, TEXTS } from './links-panel.texts'
 
 const props = defineProps<{
   /** Документ задачи: список читается из него. */
@@ -21,6 +23,8 @@ const emit = defineEmits<{
   applied: [task: Task]
 }>()
 
+const locale = interfaceLocale()
+
 /**
  * Вкладка «Ссылки» (дизайн §2.4.3): форма «Ссылка · Название · Добавить» и
  * список ссылок. Адрес проверяется до запроса — только `http://` или
@@ -31,9 +35,6 @@ const emit = defineEmits<{
  * мутации не делается.
  */
 const gateway = useTaskGateway()
-
-/** Текст ошибки адреса в форме — формулировка дизайна §2.4.3. */
-const URL_ERROR = 'Проверьте ссылку — она должна начинаться с http:// или https://'
 
 /** Поле «Ссылка»: фокус после добавления и удаления последней ссылки. */
 const urlElement = ref<HTMLInputElement | null>(null)
@@ -73,7 +74,7 @@ async function submit(): Promise<void> {
   titleError.value = null
 
   if (!isHttpUrl(rawUrl)) {
-    urlError.value = URL_ERROR
+    urlError.value = resolveText(TEXTS.urlError, locale)
     focusUrl()
 
     return
@@ -158,7 +159,7 @@ async function remove(link: Link): Promise<void> {
         for="link-url"
         class="mb-1.5 block text-[13px] font-medium text-fg-2"
       >
-        Ссылка
+        {{ resolveText(TEXTS.urlLabel, locale) }}
       </label>
 
       <input
@@ -189,7 +190,7 @@ async function remove(link: Link): Promise<void> {
         for="link-title"
         class="mt-3 mb-1.5 block text-[13px] font-medium text-fg-2"
       >
-        Название
+        {{ resolveText(TEXTS.titleLabel, locale) }}
       </label>
 
       <input
@@ -197,7 +198,7 @@ async function remove(link: Link): Promise<void> {
         v-model="title"
         type="text"
         maxlength="200"
-        placeholder="не обязательно"
+        :placeholder="resolveText(TEXTS.titlePlaceholder, locale)"
         spellcheck="false"
         class="w-full rounded-md border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         :class="titleError ? 'border-destructive' : 'border-border-ctrl'"
@@ -222,7 +223,7 @@ async function remove(link: Link): Promise<void> {
           size="sm"
           :disabled="!canAdd"
         >
-          Добавить
+          {{ resolveText(TEXTS.add, locale) }}
         </Button>
       </div>
     </form>
@@ -236,7 +237,7 @@ async function remove(link: Link): Promise<void> {
         v-if="links.length === 0"
         class="py-2 text-sm leading-[1.6] text-fg-3"
       >
-        Ссылок нет. Держите здесь документы и референсы, к которым возвращаетесь по ходу задачи.
+        {{ resolveText(TEXTS.empty, locale) }}
       </p>
 
       <ul
@@ -275,7 +276,7 @@ async function remove(link: Link): Promise<void> {
           <button
             type="button"
             class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-opacity duration-150 hover:bg-surface-2 hover:text-destructive focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 max-md:size-11 max-md:opacity-100"
-            :aria-label="`Удалить ссылку «${link.title}»`"
+            :aria-label="removeAria(link.title, locale)"
             @click="remove(link)"
           >
             <PhTrash
