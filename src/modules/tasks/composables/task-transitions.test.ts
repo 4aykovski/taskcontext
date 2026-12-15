@@ -4,9 +4,10 @@ import type { Task, TaskStatus } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
 import { ref, shallowRef } from 'vue'
+import { FAILED_TEXTS as CARD_FAILED_TEXTS, TRANSITIONS as CARD_TRANSITIONS, UNDO_TEXTS as CARD_UNDO_TEXTS } from '@/modules/summary/composables/card-transitions'
 import { hideToast, useToast } from '@/shared/ui/toast'
 import { taskFixture } from './task-fixture'
-import { createTaskTransitions, mainTransitionEvent } from './task-transitions'
+import { createTaskTransitions, FAILED_TEXTS, mainTransitionEvent, TRANSITIONS, UNDO_TEXTS } from './task-transitions'
 
 // Шлюз подменяется объектом: потоки получают его через host.gateway —
 // тот же шов, что у страницы.

@@ -16,12 +16,8 @@ import { DONE_FORMS } from '@/modules/tasks/composables/steps-counter'
 import { OPERATION_FAILED_MESSAGE } from '@/modules/tasks/composables/task-errors'
 import { FAILED_TEXTS as TASK_FAILED_TEXTS, TRANSITIONS as TASK_TRANSITIONS, UNDO_TEXTS as TASK_UNDO_TEXTS } from '@/modules/tasks/composables/task-transitions'
 import { TEXTS as STEP_DRAFT_TEXTS } from '@/modules/tasks/composables/use-step-draft'
-import { TEXTS as TASK_PAGE_TEXTS } from '@/modules/tasks/pages/task-page.texts'
-import { COMMAND_NAMES } from '@/navigation/commands.texts'
-import { ENTRY_POINT_TEXTS } from '@/navigation/entry-point-texts'
-import { TEXTS as SETTINGS_TEXTS } from '@/settings-tab.texts'
-import { TEXTS as TOAST_TEXTS } from '@/shared/ui/toast/toast.texts'
-import { TEXTS as SUMMARY_VIEW_TEXTS } from '@/views/summary-view.texts'
+import { MONTHS as CALENDAR_MONTHS, WEEKDAYS } from '@/shared/lib/calendar'
+import { AGO, MONTHS as DATES_MONTHS, DAY_FORMS, HOUR_FORMS, MINUTE_FORMS, TODAY, TOMORROW, YESTERDAY } from '@/shared/lib/dates'
 
 /**
  * Тест-обход реестров текстов (ADR 0008, ADR 0014): каждая таблица
@@ -46,7 +42,85 @@ import { TEXTS as SUMMARY_VIEW_TEXTS } from '@/views/summary-view.texts'
  * `commands.test.ts`, где `obsidian` и так подменяется.
  */
 
-/** Таблицы «ключ → текст на двух языках». */
+/** Корень теста — `src/`: модули текстов импортируются по абсолютному пути. */
+const SRC_ROOT = import.meta.dir
+
+/** Все `*.texts.ts` под `src/`, пути относительно `src/`. */
+function textsModules(): string[] {
+  const files: string[] = []
+
+  function walk(dir: string): void {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory())
+        walk(path)
+      else if (entry.name.endsWith('.texts.ts'))
+        files.push(path.slice(SRC_ROOT.length + 1))
+    }
+  }
+
+  walk(SRC_ROOT)
+  return files.sort()
+}
+
+/** Значение-объект (не массив, не функция, не null). */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Текст на двух языках: обе строки. */
+function isBilingualText(value: unknown): value is BilingualText {
+  return isPlainObject(value) && typeof value.ru === 'string' && typeof value.en === 'string'
+}
+
+/**
+ * Таблицы одного экспорта модуля: объект, у которого все значения —
+ * двуязычные тексты, плюс таблицы на один уровень вложенности. Плоская
+ * таблица называется по самому экспорту, вложенная — «экспорт.ключ».
+ */
+function tablesOfExport(exportName: string, value: unknown): Array<[string, Record<string, BilingualText>]> {
+  if (typeof value === 'function' || !isPlainObject(value))
+    return []
+
+  const found: Array<[string, Record<string, BilingualText>]> = []
+  const entries = Object.entries(value)
+
+  if (entries.length > 0 && entries.every(([, item]) => isBilingualText(item))) {
+    found.push([exportName, value as Record<string, BilingualText>])
+    return found
+  }
+
+  for (const [key, item] of entries) {
+    if (!isPlainObject(item))
+      continue
+    const nested = Object.entries(item)
+    if (nested.length > 0 && nested.every(([, inner]) => isBilingualText(inner)))
+      found.push([`${exportName}.${key}`, item as Record<string, BilingualText>])
+  }
+  return found
+}
+
+/** Обход `*.texts.ts`: название — «файл → экспорт», таблицы собираются сами. */
+const WALKED_TABLES: Array<[string, Record<string, BilingualText>]> = []
+const WALKED_MODULE_COUNT = textsModules().length
+
+for (const relative of textsModules()) {
+  // Динамический импорт здесь по сути обхода: список модулей — результат
+  // readdirSync, пути выбираются в рантайме, статическим импортом новые
+  // *.texts.ts в тест не попадали бы — это и есть смысл находки. Модули
+  // без Obsidian (конвенция «Тексты интерфейса»), подмена не нужна;
+  // верхнеуровневый await — как в locale.test.ts.
+  const module: Record<string, unknown> = await import(join(SRC_ROOT, relative))
+  for (const [exportName, value] of Object.entries(module)) {
+    for (const [name, table] of tablesOfExport(exportName, value))
+      WALKED_TABLES.push([`${relative} → ${name}`, table])
+  }
+}
+
+/**
+ * Таблицы держателей вне `*.texts.ts`: «ключ → текст на двух языках».
+ * Держатели таблиц «язык → …» — в списках ниже, у них свои проверки.
+ */
 const TABLES: Array<[string, Record<string, BilingualText>]> = [
   ['model: FIELD_RULE_TEXTS', FIELD_RULE_TEXTS],
   ['model: CONFLICT_TEXTS', CONFLICT_TEXTS],
