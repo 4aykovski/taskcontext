@@ -4,7 +4,7 @@
 
 Личный трекер контекста работы для [Obsidian](https://obsidian.md). Каждая задача — заметка в Markdown в вашем vault: цель (фокус), пройденные шаги, план, заметки, ссылки и открытые вопросы. После перерыва вы открываете задачу и сразу видите, где остановились и что делать дальше.
 
-**Статус: в разработке.** Релизов пока нет, в каталоге сообщества плагина нет. План и прогресс — в [дорожной карте](https://github.com/4aykovski/taskcontext/issues/1).
+**Статус: `0.1.0` — релиз для установки вручную; в каталоге сообщества плагина нет.** Установите его со страницы [Releases](https://github.com/4aykovski/taskcontext/releases). План и прогресс — в [дорожной карте](https://github.com/4aykovski/taskcontext/issues/1).
 
 ## Идея
 
@@ -33,6 +33,14 @@
 На нативном графе группы по статусу — это группы графа с поиском по свойству, например `["status":active]` (значения `active`, `completed`, `archived`); направление рёбер видно после включения «Стрелки» в настройках графа. Глубину и остальной вид графа плагин не трогает.
 
 Решения записаны как ADR в [`docs/adr`](docs/adr).
+
+## Установка из релиза
+
+Требуются Obsidian 1.15.1 или новее, десктоп и включённые сторонние плагины.
+
+1. Скачайте `main.js`, `manifest.json` и `styles.css` со страницы [последнего релиза](https://github.com/4aykovski/taskcontext/releases/latest).
+2. Положите их в `<vault>/.obsidian/plugins/taskcontext/`.
+3. Включите TaskContext в Obsidian (Настройки → Сторонние плагины).
 
 ## Разработка
 
@@ -63,7 +71,9 @@ bun install
 
 ### Релиз
 
-Пуш тега `v*` запускает релизный workflow: он собирает плагин и публикует GitHub Release с `dist/main.js`, `dist/manifest.json` и `dist/styles.css` в asset'ах — тех трёх файлах, из которых Obsidian ставит плагин. Перед тегом обновите `version` в `manifest.json` и добавьте соответствие `"версия": "minAppVersion"` в `versions.json`; workflow сам `versions.json` не трогает.
+1. Одним PR поднимите `version` в `manifest.json` и `package.json`, положите в `versions.json` соответствие `"<версия>": "<минимальная версия Obsidian>"`, напишите запись в `CHANGELOG.md` и обновите строку статуса в обоих README — она называет текущую версию. Тест согласованности релиза в `bun run test` падает, если файлы версии расходятся.
+2. После мержа PR поставьте аннотированный тег `vX.Y.Z` на коммит мержа.
+3. Релизный workflow соберёт плагин и опубликует GitHub Release с `dist/main.js`, `dist/manifest.json` и `dist/styles.css` в asset'ах и телом из `CHANGELOG.md`.
 
 ## Лицензия
 

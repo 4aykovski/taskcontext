@@ -4,7 +4,7 @@
 
 A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markdown note in your vault: the goal (focus), the chain of steps you have taken, a plan, notes, links and open questions. After a break you open the task and see where you stopped and what to do next.
 
-**Status: in development.** There are no releases yet and the plugin is not in the Community directory. The plan and the progress live in the [roadmap issue](https://github.com/4aykovski/taskcontext/issues/1).
+**Status: `0.1.0` — a release for manual installation; the plugin is not in the Community directory.** Install it from the [Releases](https://github.com/4aykovski/taskcontext/releases) page. The plan and the progress live in the [roadmap issue](https://github.com/4aykovski/taskcontext/issues/1).
 
 ## The idea
 
@@ -33,6 +33,14 @@ Tasks are plain Markdown files in your vault, marked with the `taskcontext: task
 On the native graph, status groups are graph groups with a property search like `["status":active]` (values `active`, `completed`, `archived`); edge direction shows once you enable "Arrows" in the graph settings. The plugin does not touch the graph depth or any other part of its look.
 
 Decisions are recorded as ADRs in [`docs/adr`](docs/adr).
+
+## Install from a release
+
+Requires Obsidian 1.15.1 or newer on desktop, with community plugins enabled.
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/4aykovski/taskcontext/releases/latest).
+2. Put them into `<vault>/.obsidian/plugins/taskcontext/`.
+3. Enable TaskContext in Obsidian (Settings → Community plugins).
 
 ## Development
 
@@ -63,7 +71,9 @@ bun install
 
 ### Release
 
-Pushing a `v*` tag runs the release workflow: it builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached — the three files Obsidian installs the plugin from. Before tagging, update `version` in `manifest.json` and add the `"version": "minAppVersion"` mapping to `versions.json`; the workflow does not touch `versions.json`.
+1. In one PR, bump `version` in `manifest.json` and `package.json`, put `"<version>": "<minAppVersion>"` into `versions.json`, write the `CHANGELOG.md` entry and update the status line in both READMEs — it names the current version. The release consistency test in `bun run test` fails when the version files drift apart.
+2. After the PR merges, push an annotated `vX.Y.Z` tag on the merge commit.
+3. The release workflow builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached and `CHANGELOG.md` as the release body.
 
 ## License
 
