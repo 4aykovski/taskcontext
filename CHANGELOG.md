@@ -4,6 +4,12 @@ All notable changes to TaskContext are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1]
+
+### Fixed
+
+- The Obsidian Community directory scanner rejected the release with one source code error: a textarea height was written directly to `element.style`. The height is now set through Obsidian's `setCssProps`; the behavior is unchanged — the height is measured with the explicit height removed, the `rows` minimum always applies, and above it the field follows its content.
+
 ## [1.0.0]
 
 ### Changed
@@ -39,6 +45,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Install
 
 Install the plugin from a release: download the three files from the [Releases](https://github.com/4aykovski/taskcontext/releases) page as described in ["Install from a release"](https://github.com/4aykovski/taskcontext/blob/v0.1.0/README.md#install-from-a-release) in the README.
+
+[1.0.1]: https://github.com/4aykovski/taskcontext/releases/tag/1.0.1
 
 [1.0.0]: https://github.com/4aykovski/taskcontext/releases/tag/1.0.0
 

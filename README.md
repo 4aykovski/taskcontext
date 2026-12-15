@@ -4,7 +4,7 @@
 
 A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markdown note in your vault: the goal (focus), the chain of steps you have taken, a plan, notes, links and open questions. After a break you open the task and see where you stopped and what to do next.
 
-**Status: `1.0.0` — a release for manual installation; the plugin is submitted to the Obsidian Community directory (until it appears there, install it from the [Releases](https://github.com/4aykovski/taskcontext/releases) page).** The plan and the progress live in the [roadmap issue](https://github.com/4aykovski/taskcontext/issues/1).
+**Status: `1.0.1` — a release for manual installation; the plugin is submitted to the Obsidian Community directory (until it appears there, install it from the [Releases](https://github.com/4aykovski/taskcontext/releases) page).** The plan and the progress live in the [roadmap issue](https://github.com/4aykovski/taskcontext/issues/1).
 
 ## The idea
 
