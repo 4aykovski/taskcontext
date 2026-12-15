@@ -11,19 +11,30 @@ export function fitTextareaHeight(minHeightPx: number, contentHeightPx: number):
 }
 
 /**
- * Подгоняет высоту поля под содержимое: явная высота снимается перед
- * измерением, поэтому минимум из `rows` действует всегда, а выше него
- * поле следует за текстом без внутренней прокрутки. `null` — поля нет
- * (разметка ещё не отрисована).
+ * Минимальные возможности поля, которых хватает `growTextarea`;
+ * `HTMLTextAreaElement` удовлетворяет им — метод `setCssProps` полю
+ * добавляет Obsidian.
  */
-export function growTextarea(element: HTMLTextAreaElement | null): void {
+export interface GrowableTextarea {
+  offsetHeight: number
+  scrollHeight: number
+  setCssProps: (props: Record<string, string>) => void
+}
+
+/**
+ * Подгоняет высоту поля под содержимое: явная высота снимается методом
+ * Obsidian `setCssProps` перед измерением, поэтому минимум из `rows`
+ * действует всегда, а выше него поле следует за текстом без внутренней
+ * прокрутки. `null` — поля нет (разметка ещё не отрисована).
+ */
+export function growTextarea(element: GrowableTextarea | null): void {
   if (!element)
     return
 
-  element.style.height = ''
+  element.setCssProps({ height: '' })
 
   const next = fitTextareaHeight(element.offsetHeight, element.scrollHeight)
 
   if (next !== null)
-    element.style.height = `${next}px`
+    element.setCssProps({ height: `${next}px` })
 }
