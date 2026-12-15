@@ -1,7 +1,8 @@
 name: Release
 
 # Тег v* — сборка и GitHub Release с main.js, manifest.json и styles.css
-# в asset'ах: Obsidian ставит плагин из этих трёх файлов.
+# в asset'ах и телом из CHANGELOG.md: Obsidian ставит плагин из этих трёх
+# файлов, текст релиза — заметки версии из CHANGELOG.md.
 
 on:
   push:
@@ -30,6 +31,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: CHANGELOG.md
           files: |
             dist/main.js
             dist/manifest.json
