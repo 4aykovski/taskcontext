@@ -4,7 +4,7 @@
 
 A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markdown note in your vault: the goal (focus), the chain of steps you have taken, a plan, notes, links and open questions. After a break you open the task and see where you stopped and what to do next.
 
-**Status: `0.1.0` — a release for manual installation; the plugin is not in the Community directory.** Install it from the [Releases](https://github.com/4aykovski/taskcontext/releases) page. The plan and the progress live in the [roadmap issue](https://github.com/4aykovski/taskcontext/issues/1).
+**Status: `1.0.0` — a release for manual installation; the plugin is submitted to the Obsidian Community directory (until it appears there, install it from the [Releases](https://github.com/4aykovski/taskcontext/releases) page).** The plan and the progress live in the [roadmap issue](https://github.com/4aykovski/taskcontext/issues/1).
 
 ## The idea
 
@@ -25,6 +25,16 @@ A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markd
 | Relations | Links to other tasks: epic, blocked by, related                     |
 
 Tasks are collected in a summary grid with filters by category and tags, found with Obsidian's quick switcher and search, and connected on the graph.
+
+## How it differs from similar plugins
+
+[Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) keeps tasks as checklist lines inside your notes, with due dates, recurring tasks, done dates and query blocks that collect them from across the vault.
+
+[TaskNotes](https://github.com/callumalpass/tasknotes) also keeps each task in a separate Markdown note: its status, dates and other properties are stored in YAML frontmatter, and its task list, Kanban, calendar and agenda views are Obsidian Bases views. Among its features are recurring tasks, time tracking and a Pomodoro timer.
+
+[Kanban](https://github.com/community-archive/obsidian-kanban) creates Kanban boards backed by Markdown files.
+
+TaskContext keeps a task as a note of a fixed structure that the plugin owns: the goal (focus), the chain of steps, a plan, notes, links, open questions and `[[wikilink]]` relations in properties. A step counts as done only when the next one is named. There are no dates, recurring schedules or time tracking — TaskContext is built for a different class of tasks.
 
 ## Where the data lives
 
