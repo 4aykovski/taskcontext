@@ -66,13 +66,13 @@ export interface Question {
   resolved_at: string | null
 }
 
-/** Связь между двумя задачами владельца. Направление хранится как есть; для `relates` оно не важно. */
+/** Связь между двумя задачами владельца. Направление хранится как есть; для `relates` оно не важно. Файл момента связи не хранит (ADR 0010) — время null. */
 export interface Relation {
   id: string
   from_id: string
   to_id: string
   type: RelationType
-  created_at: string
+  created_at: string | null
 }
 
 /** Минимальная карточка соседней задачи в связи: достаточно, чтобы показать связь и перейти на соседнюю задачу. */
@@ -83,14 +83,19 @@ export interface RelationTask {
   category: string | null
 }
 
-/** Связь в документе задачи: хранимое направление плюс минимальная карточка соседней задачи. */
+/**
+ * Связь в документе задачи: хранимое направление плюс минимальная карточка
+ * соседней задачи. Карточка null, когда сосед не разрешается в чистый
+ * документ задачи: файл пропал, не задача, нарушена или id продублирован, —
+ * связь живёт, показывается как «задача удалена» и удаляется (ADR 0010).
+ */
 export interface TaskRelation {
   id: string
   from_id: string
   to_id: string
   type: RelationType
-  created_at: string
-  other: RelationTask
+  created_at: string | null
+  other: RelationTask | null
 }
 
 /** Карточка задачи для списка (ADR 0014): все поля документа, кроме пяти дочерних списков, с вычисляемыми значениями. */
@@ -200,4 +205,21 @@ export interface TaskQuestionCreateRequest {
 export interface TaskLinkCreateRequest {
   url: string
   title?: string
+}
+
+/**
+ * Новая связь (ADR 0010): целевая задача, тип и признак «текущая задача —
+ * источник». Для `relates` источником всегда считается текущая задача,
+ * признак игнорируется; для `epic` и `blocks` он выбирает направление.
+ * Отсутствующий `current_is_source` читается как `false` («источник —
+ * выбранная задача»). Совпадение `target_id` с текущей задачей — ошибка по
+ * полю `target_id`, значение `type` вне трёх известных — по полю `type`.
+ */
+export interface TaskRelationCreateRequest {
+  /** ULID целевой задачи. */
+  target_id: string
+  /** Тип связи. */
+  type: RelationType
+  /** `true` — источник текущая задача, `false` — выбранная. */
+  current_is_source?: boolean
 }

@@ -63,6 +63,14 @@ export interface TaskStorage {
   /** Кэшированные свойства файла (`MetadataCache`) — с признаком, разобрал ли кэш файл. */
   cachedFrontmatter: (path: string) => CachedFrontmatter
 
+  /**
+   * Разрешает linkpath (содержимое `[[…]]`) в путь файла —
+   * `MetadataCache.getFirstLinkpathDest`: относительно файла с ссылкой,
+   * затем от корня vault, затем совпадение по хвосту пути. null — ссылка
+   * никуда не ведёт.
+   */
+  resolveLink: (linkpath: string, sourcePath: string) => string | null
+
   /** Подписка на события; возвращает отписку. */
   subscribe: (handlers: StorageHandlers) => () => void
 }

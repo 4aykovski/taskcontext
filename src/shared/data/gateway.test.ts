@@ -96,6 +96,7 @@ function wrappedStorage(base: MemoryTaskStorage, corrupt?: (source: string) => s
     rename: (path, newPath) => base.rename(path, newPath),
     listMarkdownFiles: () => base.listMarkdownFiles(),
     cachedFrontmatter: path => base.cachedFrontmatter(path),
+    resolveLink: (linkpath, sourcePath) => base.resolveLink(linkpath, sourcePath),
     subscribe: handlers => base.subscribe(handlers),
   }
 }
@@ -269,6 +270,7 @@ describe('Шлюз: запись, которую файл не удержит', 
       rename: (path, newPath) => base.rename(path, newPath),
       listMarkdownFiles: () => base.listMarkdownFiles(),
       cachedFrontmatter: path => base.cachedFrontmatter(path),
+      resolveLink: () => null,
       subscribe: handlers => base.subscribe(handlers),
     }
     const gateway = await createTaskGateway({ storage, now: () => T0, nextId: () => testId(1), getTasksFolder: () => 'Задачи' })
@@ -646,6 +648,37 @@ describe('Шлюз: индекс', () => {
     await gateway.completeTask('01ARZ3NDEKTSV4RRFFQ6G00045')
   })
 
+  it('дубль id не даёт рёбер и карточки соседа — обе стороны нарушены', async () => {
+    const { storage, gateway } = await makeGateway()
+    const a = await gateway.createTask({ title: 'Альфа' })
+    const b = await gateway.createTask({ title: 'Бета' })
+    // Связи с обеих сторон: ребро «связана с» держит файл Альфы, ребро
+    // «эпик» держит файл Беты — Бета — подзадача Альфы (ключ на хранящей
+    // стороне, ADR 0010).
+    await gateway.createRelation(a.id, { target_id: b.id, type: 'relates', current_is_source: true })
+    await gateway.createRelation(b.id, { target_id: a.id, type: 'epic', current_is_source: false })
+
+    // Второй файл с id Беты: оба файла дубля нарушены.
+    await storage.put('Другие/Бета 2.md', taskFile({ id: b.id, title: 'Бета 2' }))
+
+    const broken = gateway.listBrokenTasks()
+    expect(broken.map(item => item.title).sort()).toEqual(['Бета', 'Бета 2'])
+    expect(broken.every(item => item.id === b.id)).toBe(true)
+    expect(gateway.getTask(b.id)).rejects.toThrow(BrokenTaskError)
+
+    // Рёбра — только от чистых задач: ребро Альфы осталось со сырой
+    // стороной ссылки, ребро Беты исчезло вместе с её чистотой.
+    const relations = await gateway.listRelations()
+    expect(relations.items).toHaveLength(1)
+    expect(relations.items[0]!.from_id).toBe(a.id)
+    expect(relations.items[0]!.to_id).toBe('Бета')
+
+    // Сосед видит «задача удалена», а не карточку продублированной задачи.
+    const alpha = await gateway.getTask(a.id)
+    expect(alpha.relations).toHaveLength(1)
+    expect(alpha.relations[0]!.other).toBeNull()
+  })
+
   it('правка сломанного файла отклоняется с перечнем проблем, файл не трогается', async () => {
     const { storage, gateway } = await makeGateway()
     const created = await gateway.createTask({ title: 'Задача' })
@@ -919,6 +952,7 @@ describe('Шлюз: подписка', () => {
       },
       listMarkdownFiles: () => [...files.keys()].filter(path => path.endsWith('.md')),
       cachedFrontmatter: () => ({ resolved: false }),
+      resolveLink: () => null,
       subscribe: () => () => {},
     }
     let issuedIds = 0
@@ -1018,5 +1052,122 @@ describe('Шлюз: подписка', () => {
     await gateway.createStep(other.id, 'Чужой шаг')
 
     expect(seen).toEqual([])
+  })
+})
+
+describe('Шлюз: подписка на перестроение индекса (сводка #14)', () => {
+  it('создание файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Задачи/Новая.md', taskFile({ title: 'Новая' }))
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.listTasks({})).total).toBe(1)
+  })
+
+  it('правка файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+    await gateway.createTask({ title: 'Задача' })
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Задачи/Задача.md', taskFile({ title: 'Задача', focus: 'Правка руками' }))
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.getTask((await gateway.listTasks({})).items[0]!.id)).focus).toBe('Правка руками')
+  })
+
+  it('удаление файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+    const created = await gateway.createTask({ title: 'Задача' })
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.remove('Задачи/Задача.md')
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.listTasks({})).total).toBe(0)
+    expect(created.id).not.toBe('')
+  })
+
+  it('переименование файла задачи будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+    await gateway.createTask({ title: 'Старое' })
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.rename('Задачи/Старое.md', 'Задачи/Новое.md')
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.listTasks({})).items[0].title).toBe('Новое')
+  })
+
+  it('сломанный файл задачи будит подписчика — сводка показывает блок нарушенных', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Задачи/Сломан.md', taskFile({ title: 'Сломан' }).replace('id: 01ARZ3NDEKTSV4RRFFQ6G00001\n', ''))
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect(gateway.listBrokenTasks()).toHaveLength(1)
+  })
+
+  it('заметка без маркера не будит подписчика', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await storage.put('Заметки/Просто.md', '# Просто заметка\n\nТекст без маркера.\n')
+
+    expect(rebuilt).toBe(0)
+  })
+
+  it('запись через шлюз будит подписчика — список, счётчики и фасеты перезагружаются', async () => {
+    const { gateway } = await makeGateway()
+
+    let rebuilt = 0
+    gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+
+    await gateway.createTask({ title: 'Задача' })
+
+    expect(rebuilt).toBeGreaterThan(0)
+    expect((await gateway.getTaskCounts()).active).toBe(1)
+  })
+
+  it('отписка снимает вызовы', async () => {
+    const { storage, gateway } = await makeGateway()
+
+    let rebuilt = 0
+    const unsubscribe = gateway.subscribeAll(() => {
+      rebuilt += 1
+    })
+    unsubscribe()
+
+    await storage.put('Задачи/Новая.md', taskFile({ title: 'Новая' }))
+
+    expect(rebuilt).toBe(0)
   })
 })

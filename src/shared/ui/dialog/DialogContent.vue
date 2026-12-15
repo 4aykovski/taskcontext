@@ -10,6 +10,7 @@ import {
   useForwardPropsEmits,
 } from 'reka-ui'
 import { cn } from '@/shared/lib/utils'
+import { usePortalTarget } from '@/views/portal'
 import DialogOverlay from './DialogOverlay.vue'
 
 defineOptions({
@@ -24,10 +25,16 @@ const emits = defineEmits<DialogContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+
+// Диалог живёт в области стилей вида (ADR 0012), а не в body: вне вида
+// (общие компоненты shared) — body, там стилей плагина нет.
+const portalTarget = usePortalTarget()
 </script>
 
 <template>
-  <DialogPortal>
+  <DialogPortal
+    :to="portalTarget"
+  >
     <DialogOverlay />
     <DialogContent
       data-slot="dialog-content"

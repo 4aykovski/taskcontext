@@ -17,8 +17,11 @@ export const PLUGIN_KEYS = ['taskcontext', 'id', 'status', 'category', 'tags', '
 
 export type PluginKey = (typeof PLUGIN_KEYS)[number]
 
-/** Ключи связей (ADR 0010): значения в этом тикете не разбираются. */
+/** Ключи связей (ADR 0010): значения разбирает `src/file/relations.ts`. */
 export const RELATION_KEYS = ['epic', 'blocked_by', 'related'] as const
+
+/** Ключ связи в свойствах файла. */
+export type RelationFileKey = (typeof RELATION_KEYS)[number]
 
 /** Разобранная строка «ключ: значение» на нулевом отступе. */
 export interface FrontmatterKeyLine {

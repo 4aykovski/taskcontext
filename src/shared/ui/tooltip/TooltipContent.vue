@@ -4,6 +4,7 @@ import type { HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
 import { TooltipContent, TooltipPortal, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/shared/lib/utils'
+import { usePortalTarget } from '@/views/portal'
 
 defineOptions({
   inheritAttrs: false,
@@ -17,10 +18,16 @@ const emits = defineEmits<TooltipContentEmits>()
 
 const delegatedProps = reactiveOmit(props, 'class')
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+
+// Подсказка живёт в области стилей вида (ADR 0012), а не в body: вне вида
+// (общие компоненты shared) — body, там стилей плагина нет.
+const portalTarget = usePortalTarget()
 </script>
 
 <template>
-  <TooltipPortal>
+  <TooltipPortal
+    :to="portalTarget"
+  >
     <TooltipContent
       data-slot="tooltip-content"
       v-bind="{ ...forwarded, ...$attrs }"

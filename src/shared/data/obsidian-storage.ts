@@ -78,6 +78,10 @@ export function createObsidianTaskStorage(app: App, registerEvent: (ref: EventRe
       return { resolved: true, frontmatter: cache.frontmatter ?? null }
     },
 
+    resolveLink(linkpath, sourcePath) {
+      return app.metadataCache.getFirstLinkpathDest(linkpath, sourcePath)?.path ?? null
+    },
+
     subscribe(handlers: StorageHandlers): () => void {
       registerEvent(app.vault.on('create', file => fileOf(file, path => handlers.created?.(path))))
       registerEvent(app.vault.on('modify', file => fileOf(file, path => handlers.modified?.(path))))

@@ -1,7 +1,7 @@
 import type { ConflictCode } from './texts'
 import { describe, expect, it } from 'bun:test'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
-import { CONFLICT_TEXTS } from './texts'
+import { CONFLICT_TEXTS, NOT_FOUND_TEXTS } from './texts'
 
 /** Все десять кодов конфликта — прежних, как в бывшем API. */
 const CONFLICT_CODES: ConflictCode[] = [
@@ -54,5 +54,17 @@ describe('NotFoundError', () => {
   it('принимает сообщение вызывающего', () => {
     const error = new NotFoundError('Задача не найдена')
     expect(error.message).toBe('Задача не найдена')
+  })
+
+  it('несёт двуязычный текст рядом с прежним сообщением', () => {
+    const error = new NotFoundError(NOT_FOUND_TEXTS.task_not_found.ru, NOT_FOUND_TEXTS.task_not_found)
+
+    expect(error.message).toBe('Задача не найдена')
+    expect(error.text).toEqual(NOT_FOUND_TEXTS.task_not_found)
+  })
+
+  it('без двуязычного текста поле пустое — прежним вызовам', () => {
+    expect(new NotFoundError('Шаг не найден').text).toBeUndefined()
+    expect(new NotFoundError().message).toBe('model: not found')
   })
 })

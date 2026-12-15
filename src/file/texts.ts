@@ -125,3 +125,13 @@ export const FILE_PROBLEM_TEXTS: Record<FileProblemKey, BilingualText> = {
     en: 'The checkbox and the resolution time in the comment disagree: [x] requires r:, [ ] must not have r:',
   },
 }
+
+/**
+ * Текст проблемы «два файла претендуют на одну задачу» — живёт рядом
+ * с `FILE_PROBLEM_TEXTS`: это проблема файла, а не индекса; индекс лишь
+ * находит повтор id и вешает проблему на оба файла.
+ */
+export const DUPLICATE_ID_TEXT: BilingualText = {
+  ru: 'Два файла претендуют на одну задачу: id повторяется в двух файлах',
+  en: 'Two files claim the same task: the id repeats across two files',
+}

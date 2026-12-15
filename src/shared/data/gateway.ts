@@ -1,8 +1,9 @@
 import type { TaskStorage } from './storage'
-import type { BrokenTaskItem, SearchResult, StepAdvanceResult, StepUndoAdvanceResult, TaskFacets, TaskList, TaskListParams, TaskSearchParams, TaskSort, TaskStatusCounts } from './types'
+import type { IndexedRelation } from './task-index'
+import type { BrokenTaskItem, Relations, SearchResult, StepAdvanceResult, StepUndoAdvanceResult, TaskFacets, TaskList, TaskListParams, TaskSearchParams, TaskSort, TaskStatusCounts } from './types'
 import type { DomainDeps } from '@/domain'
-import type { FileProblem } from '@/file'
-import type { BilingualText, Link, Note, PlanItem, Question, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
+import type { FileProblem, FileRelationEntry, RelationFileKey } from '@/file'
+import type { BilingualText, Link, Note, PlanItem, Question, Relation, RelationTask, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskRelation, TaskRelationCreateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
 import {
   addFirstStep,
   advanceStep,
@@ -17,9 +18,14 @@ import {
   deleteNote,
   deletePlanItem,
   deleteQuestion,
+  epicWouldCycle,
+  hasRelation,
+  relationEndpoints,
+  relationIdOf,
   reopenQuestion,
   reopenTask,
   resolveQuestion,
+  touchTask,
   unarchiveTask,
   undoAdvanceStep,
   updateNote,
@@ -27,8 +33,8 @@ import {
   updateStep,
   updateTask as updateTaskDomain,
 } from '@/domain'
-import { parseTaskFile, serializeTaskFile } from '@/file'
-import { NotFoundError, ValidationError } from '@/model'
+import { isTaskId, parseTaskFile, serializeTaskFile, wikilinkFor, writeRelationKey } from '@/file'
+import { ConflictError, NOT_FOUND_TEXTS, NotFoundError, ValidationError } from '@/model'
 import { sanitizeFileName, uniqueFileName } from './naming'
 import { buildFacets, buildListPage, buildStatusCounts, searchCards, splitSearchWords } from './query'
 import { baseName, joinPath, normalizeFolder, parentPath } from './storage'
@@ -93,6 +99,15 @@ export interface TaskGatewayDeps {
  */
 export type TaskSubscriber = (task: Task | null) => void
 
+/**
+ * Подписка на перестроение индекса (сводка #14): обратный вызов зовётся
+ * без аргументов, когда событие хранилища затронуло файлы задач — создан,
+ * изменён, удалён, переименован или испорчен файл с маркером. События
+ * посторонних заметок вызова не дают. Немедленного вызова при подписке
+ * нет — только по факту изменения.
+ */
+export type IndexSubscriber = () => void
+
 /** Поверхность шлюза задач: те же имена, параметры и типы, что у прежнего шлюза. */
 export interface TaskGateway {
   getTask: (id: string) => Promise<Task>
@@ -115,6 +130,12 @@ export interface TaskGateway {
   deleteQuestion: (taskId: string, questionId: string) => Promise<void>
   createLink: (taskId: string, body: TaskLinkCreateRequest) => Promise<Link>
   deleteLink: (taskId: string, linkId: string) => Promise<void>
+  /** Новая связь (ADR 0010): две последовательные записи — ключ на хранящей стороне и `updated` у обеих задач. */
+  createRelation: (taskId: string, body: TaskRelationCreateRequest) => Promise<TaskRelation>
+  /** Все связи задач владельца — рёбра будущего графа (4.2). */
+  listRelations: () => Promise<Relations>
+  /** Удаляет связь по id из тройки; рёбра на пропавшую задачу удаляются той же операцией. */
+  deleteRelation: (relationId: string) => Promise<void>
   createPlanItem: (taskId: string, text: string) => Promise<PlanItem>
   updatePlanItem: (taskId: string, itemId: string, text: string) => Promise<PlanItem>
   deletePlanItem: (taskId: string, itemId: string) => Promise<void>
@@ -123,13 +144,41 @@ export interface TaskGateway {
   archiveTask: (id: string) => Promise<Task>
   unarchiveTask: (id: string) => Promise<Task>
   subscribe: (taskId: string, callback: TaskSubscriber) => () => void
+  /**
+   * Путь файла задачи по id (навигатор, сводка #14): чистой — путь
+   * индекса, нарушенной — путь из нарушенной записи; null — id неизвестен.
+   */
+  taskPath: (id: string) => string | null
+  /** id задачи по пути файла (граф — выделение узла); null — путь — не задача. */
+  taskIdForPath: (path: string) => string | null
   /** Нарушенные файлы индекса — с перечнем проблем, для пометки в сводке. */
   listBrokenTasks: () => BrokenTaskItem[]
+  /**
+   * Подписка на перестроение индекса: сводка перезагружает список, счётчики
+   * и фасеты при изменениях файлов задач в vault. Отписка — снятие вида.
+   */
+  subscribeAll: (callback: IndexSubscriber) => () => void
   /** Отписка от событий хранилища — настоящий `onunload` плагина. */
   dispose: () => void
 }
 
-const NOT_FOUND = 'Задача не найдена'
+const NOT_FOUND = NOT_FOUND_TEXTS.task_not_found
+const RELATION_NOT_FOUND = NOT_FOUND_TEXTS.relation_not_found
+
+/** Ошибка «не найдено»: сообщение — русский текст прежним вызовам, `text` — двуязычный (ADR 0014). */
+function notFound(text: BilingualText): NotFoundError {
+  return new NotFoundError(text.ru, text)
+}
+
+/** Ключ хранящей стороны по типу связи (ADR 0010): ключ `blocked_by` отвечает `blocks`, `related` — `relates`. */
+function relationKeyOf(type: Relation['type']): RelationFileKey {
+  return type === 'blocks' ? 'blocked_by' : type === 'relates' ? 'related' : 'epic'
+}
+
+/** Минимальная карточка соседа по документу задачи. */
+function relationCardOf(doc: Task): RelationTask {
+  return { id: doc.id, title: doc.title, status: doc.status, category: doc.category }
+}
 
 const TASK_STATUSES: readonly TaskStatus[] = ['active', 'completed', 'archived']
 const TASK_SORTS: readonly TaskSort[] = ['updated', 'deadline']
@@ -163,6 +212,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
   const domain: DomainDeps = { now: deps.now, nextId: deps.nextId }
   const index = new TaskIndex(deps.storage)
   const subscribers = new Map<string, Set<TaskSubscriber>>()
+  const indexSubscribers = new Set<IndexSubscriber>()
 
   /** Будит подписчиков затронутых id: документ или null по текущему состоянию индекса. */
   function notify(ids: string[]): void {
@@ -178,9 +228,31 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     }
   }
 
-  /** Перечитывает путь и будит подписчиков. Обрыв события (например, ошибка чтения) не рушит рассылку — следующим событием или пересборкой индекс догонит. */
-  function resync(path: string): Promise<void> {
-    return index.sync(path).then(notify)
+  /** Будит подписчиков перестроения индекса (сводка). */
+  function notifyAll(): void {
+    for (const callback of [...indexSubscribers]) {
+      callback()
+    }
+  }
+
+  /** Путь представлен в индексе: чистой задачей или нарушенной записью. */
+  function isIndexPath(path: string): boolean {
+    return index.idAt(path) !== null || index.brokenAt(path) !== null
+  }
+
+  /** Перечитывает путь, будит подписчиков и отвечает затронутые id. Обрыв события (например, ошибка чтения) не рушит рассылку — следующим событием или пересборкой индекс догонит. */
+  function resync(path: string): Promise<string[]> {
+    return index.sync(path).then((ids) => {
+      notify(ids)
+      return ids
+    })
+  }
+
+  /** Событие файла: перечитать и решить, коснулось ли оно файлов задач. */
+  function resyncAndNotifyAll(path: string): Promise<void> {
+    return resync(path)
+      .then(ids => (ids.length > 0 || isIndexPath(path) ? notifyAll() : undefined))
+      .catch(() => {})
   }
 
   /** Документ по свежезаписанному файлу: индекс держит разбор последнего текста; сломанная запись отклоняется, файл не откатывается. */
@@ -191,7 +263,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     }
     const doc = index.task(taskId)
     if (doc === null) {
-      throw new NotFoundError(NOT_FOUND)
+      throw notFound(NOT_FOUND)
     }
     return doc
   }
@@ -200,17 +272,31 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
   // тестах), разрешает операцию после догрузки; живой Obsidian — нет, там
   // догрузка ведёт себя как обычно.
   const offStorage = deps.storage.subscribe({
-    created: path => resync(path).catch(() => {}),
-    modified: path => resync(path).catch(() => {}),
+    created: path => resyncAndNotifyAll(path),
+    modified: path => resyncAndNotifyAll(path),
     deleted: (path) => {
-      notify(index.forget(path))
+      // Проверка до forget: после него путь уже не представлен в индексе.
+      const indexed = isIndexPath(path)
+      const affected = index.forget(path)
+      notify(affected)
+      if (indexed || affected.length > 0)
+        notifyAll()
     },
     renamed: (path, oldPath) => {
+      const indexed = isIndexPath(oldPath)
       const affected = index.forget(oldPath)
-      return index.sync(path).then(ids => notify([...affected, ...ids])).catch(() => {})
+      return resync(path)
+        .then((ids) => {
+          notify([...affected, ...ids])
+          if (indexed || affected.length > 0 || ids.length > 0 || isIndexPath(path))
+            notifyAll()
+        })
+        .catch(() => {})
     },
-    metadataChanged: path => resync(path).catch(() => {}),
-    metadataResolved: () => index.rebuildAll().then(notify).catch(() => {}),
+    metadataChanged: path => resyncAndNotifyAll(path),
+    // Кэш метаданных перестроил разметку всех файлов: события creation не
+    // было, а состав задач мог измениться — сводка перечитывает список.
+    metadataResolved: () => index.rebuildAll().then(ids => notify(ids)).then(notifyAll).catch(() => {}),
   })
 
   // Первый скан: в памяти хранилище готово сразу, в Obsidian кэш метаданных
@@ -241,7 +327,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
 
     const path = index.pathOf(taskId)
     if (path === null) {
-      throw new NotFoundError(NOT_FOUND)
+      throw notFound(NOT_FOUND)
     }
 
     let value: R | undefined
@@ -267,6 +353,49 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     return { value: value as R, doc: writtenDoc(taskId, path) }
   }
 
+  /**
+   * Одна запись связи (ADR 0010): внутри `process` — свежий разбор файла,
+   * операция ключа над текущими записями, каноническая переписка тронутого
+   * ключа, сдвиг `updated` и обратный разбор. Нарушенный файл отклоняет
+   * запись `BrokenTaskError`, файл остаётся как был; после записи индекс
+   * перечитывает файл и подписчики обеих сторон получают документы.
+   */
+  async function rewriteRelationKey(
+    path: string,
+    key: RelationFileKey,
+    operation: (entries: FileRelationEntry[], holderId: string) => FileRelationEntry[],
+  ): Promise<void> {
+    await deps.storage.process(path, (source) => {
+      const parsed = parseTaskFile(source, path)
+      if (parsed.broken) {
+        throw new BrokenTaskError({ path, title: parsed.title, id: parsed.id, problems: parsed.problems })
+      }
+      const written = writeRelationKey(source, key, operation(parsed.relations[key], parsed.task.id))
+      const reparsed = parseTaskFile(written, path)
+      if (reparsed.broken) {
+        throw new BrokenTaskError({ path, title: reparsed.title, id: reparsed.id, problems: reparsed.problems })
+      }
+      // Ключ тронула операция связи — `updated` сдвигается той же записью.
+      const serialized = serializeTaskFile(touchTask(reparsed.task, domain), written)
+      const final = parseTaskFile(serialized, path)
+      if (final.broken) {
+        throw new BrokenTaskError({ path, title: final.title, id: final.id, problems: final.problems })
+      }
+      return serialized
+    })
+
+    notify(await index.sync(path))
+  }
+
+  /** Сторона записи на конце ссылки: id чистой задачи, иначе сырой linkpath — сосед не разрешается (ADR 0010). */
+  function sideOfEntry(entry: FileRelationEntry, holderPath: string): string {
+    if (entry.link === null) {
+      return entry.text
+    }
+    const resolved = deps.storage.resolveLink(entry.link.linkpath, holderPath)
+    return (resolved === null ? undefined : index.cleanIdAt(resolved)) ?? entry.link.linkpath
+  }
+
   async function requireDoc(taskId: string): Promise<Task> {
     const doc = index.task(taskId)
     if (doc !== null) {
@@ -276,7 +405,7 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     if (broken !== null) {
       throw new BrokenTaskError(broken)
     }
-    throw new NotFoundError(NOT_FOUND)
+    throw notFound(NOT_FOUND)
   }
 
   const gateway: TaskGateway = {
@@ -425,6 +554,112 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
       await mutate(taskId, task => deleteLink(task, linkId, domain))
     },
 
+    async createRelation(taskId, body) {
+      // Правила полей заявки — доменные: ValidationError с картой полей уходит наружу.
+      const endpoints = relationEndpoints(taskId, body)
+
+      // Цель должна разрешаться в чистый документ задачи (ADR 0010), иначе — «Задача не найдена».
+      const target = index.task(body.target_id)
+      if (target === null) {
+        throw notFound(NOT_FOUND)
+      }
+
+      // Нарушенный файл записи не принимает — ни хранящая сторона, ни вторая задача.
+      const holderId = endpoints.type === 'relates' ? endpoints.from_id : endpoints.to_id
+      const otherId = holderId === endpoints.from_id ? endpoints.to_id : endpoints.from_id
+      for (const id of [taskId, holderId, otherId]) {
+        const broken = index.brokenItem(id)
+        if (broken !== null) {
+          throw new BrokenTaskError(broken)
+        }
+      }
+
+      // Дубль и цикл эпиков — по рёбрам индекса; обратная запись `related` — тот же дубль.
+      const edges = index.relations()
+      if (hasRelation(edges, endpoints.from_id, endpoints.to_id, endpoints.type)) {
+        throw new ConflictError('relation_exists')
+      }
+      if (endpoints.type === 'epic' && epicWouldCycle(edges, endpoints.from_id, endpoints.to_id)) {
+        throw new ConflictError('epic_cycle')
+      }
+
+      const holderPath = index.pathOf(holderId)
+      const other = index.task(otherId)
+      if (holderPath === null || other === null) {
+        throw notFound(NOT_FOUND)
+      }
+
+      // Ключ перечисляет другую сторону: её название и есть имя файла.
+      await rewriteRelationKey(holderPath, relationKeyOf(endpoints.type), entries => [
+        ...entries,
+        { text: wikilinkFor(other.title), link: { linkpath: other.title, alias: null } },
+      ])
+
+      // Вторая последовательная запись: `updated` у другой задачи (ADR 0010).
+      await mutate(otherId, task => touchTask(task, domain))
+
+      return {
+        id: relationIdOf(endpoints.type, endpoints.from_id, endpoints.to_id),
+        from_id: endpoints.from_id,
+        to_id: endpoints.to_id,
+        type: endpoints.type,
+        created_at: null,
+        other: relationCardOf(target),
+      }
+    },
+
+    async listRelations() {
+      return {
+        items: index.relations().map(({ id, type, from_id, to_id }): Relation => ({
+          id,
+          from_id,
+          to_id,
+          type,
+          created_at: null,
+        })),
+      }
+    },
+
+    async deleteRelation(relationId) {
+      const edge: IndexedRelation | undefined = index.relations().find(relation => relation.id === relationId)
+      if (edge === undefined) {
+        throw notFound(RELATION_NOT_FOUND)
+      }
+
+      // Ребро, записанное руками в оба файла, склеивается в одно — вычищаем запись из каждого держателя.
+      const touched = new Set<string>()
+      for (const holder of edge.holders) {
+        await rewriteRelationKey(holder.path, holder.key, (entries, holderId) => {
+          let removed = false
+          return entries.filter((entry) => {
+            if (removed) {
+              return true
+            }
+            const [from, to, type] = holder.key === 'related'
+              ? [holderId, sideOfEntry(entry, holder.path), 'relates'] as const
+              : [sideOfEntry(entry, holder.path), holderId, holder.key === 'epic' ? 'epic' : 'blocks'] as const
+            const matches = relationIdOf(type, from, to) === edge.id
+            removed = matches
+            return !matches
+          })
+        })
+        touched.add(holder.path)
+      }
+
+      // `updated` у обеих задач (ADR 0010): файлы концов, не тронутые вычисткой ключей.
+      for (const endpointId of [edge.from_id, edge.to_id]) {
+        if (!isTaskId(endpointId)) {
+          continue
+        }
+        const path = index.pathOf(endpointId)
+        if (path === null || touched.has(path)) {
+          continue
+        }
+        await mutate(endpointId, task => touchTask(task, domain))
+        touched.add(path)
+      }
+    },
+
     async createPlanItem(taskId, text) {
       const { value } = await mutate(taskId, task => createPlanItem(task, { text }, domain))
       return value.item
@@ -490,13 +725,30 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
       }
     },
 
+    taskPath(id) {
+      return index.pathOf(id) ?? index.brokenItem(id)?.path ?? null
+    },
+
+    taskIdForPath(path) {
+      return index.idAt(path)
+    },
+
     listBrokenTasks() {
       return index.brokenItems()
+    },
+
+    subscribeAll(callback) {
+      indexSubscribers.add(callback)
+
+      return () => {
+        indexSubscribers.delete(callback)
+      }
     },
 
     dispose() {
       offStorage()
       subscribers.clear()
+      indexSubscribers.clear()
     },
   }
 

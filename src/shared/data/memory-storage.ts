@@ -1,4 +1,5 @@
 import type { CachedFrontmatter, StorageHandlers, TaskStorage } from './storage'
+import { joinPath, parentPath } from './storage'
 
 /**
  * Хранилище в памяти — дубль vault для тестов тикета #7:
@@ -7,7 +8,9 @@ import type { CachedFrontmatter, StorageHandlers, TaskStorage } from './storage'
  * одного вызова, исключение в функции записи файл не трогает; события идут
  * в порядке Obsidian: `create`, `modify`, `delete`, `rename` плюс
  * `metadataChanged` после каждой правки содержимого (в Obsidian метаданные
- * перевариваются вслед за файлом).
+ * перевариваются вслед за файлом). `resolveLink` повторяет
+ * `MetadataCache.getFirstLinkpathDest`, `rename` переписывает ссылки на
+ * переименованный файл, как `FileManager.renameFile`.
  */
 export interface MemoryStorageOptions {
   /** Начальные файлы: нормализованный путь → текст. */
@@ -100,15 +103,62 @@ export class MemoryTaskStorage implements TaskStorage {
       throw new Error(`vault: rename: файл не найден — ${key}`)
     }
 
+    // Ссылки переписываются, пока старый путь ещё разрешается
+    // (`FileManager.renameFile`); изменённые файлы догоняют событиями modify.
+    const relinked = this.updateLinksTo(key, target)
     // Случай «только регистр»: ключ в памяти точен, замена его же не теряет.
     this.files.delete(key)
     this.files.set(target, source)
     await this.emitRenamed(target, key)
-    await this.emitModified(target)
+    for (const changed of relinked) {
+      await this.emit('modified', changed)
+      await this.emitModified(changed)
+    }
   }
 
   listMarkdownFiles(): string[] {
     return [...this.files.keys()].filter(path => path.toLowerCase().endsWith('.md'))
+  }
+
+  /**
+   * Разрешает linkpath в путь файла — как `getFirstLinkpathDest`:
+   * относительно файла с ссылкой, затем от корня vault, затем по хвосту
+   * пути; из совпадений по хвосту берётся кратчайший.
+   */
+  resolveLink(linkpath: string, sourcePath: string): string | null {
+    const relative = normalizePath(joinPath(parentPath(sourcePath), linkpath))
+    for (const candidate of [relative, normalizePath(linkpath)]) {
+      const file = candidate.toLowerCase().endsWith('.md') ? candidate : `${candidate}.md`
+      if (this.files.has(file)) {
+        return file
+      }
+    }
+
+    const wanted = normalizePath(linkpath).replace(/\.md$/i, '')
+    let best: string | null = null
+    for (const path of this.files.keys()) {
+      if (!path.toLowerCase().endsWith('.md')) {
+        continue
+      }
+      const stem = path.slice(0, -3)
+      if ((stem === wanted || stem.endsWith(`/${wanted}`)) && (best === null || stem.length < best.length)) {
+        best = path
+      }
+    }
+    return best
+  }
+
+  /** Переписывает ссылки на переименованный файл во всех файлах vault; отвечает изменённые пути. */
+  private updateLinksTo(oldPath: string, newPath: string): string[] {
+    const changed: string[] = []
+    for (const [path, source] of this.files) {
+      const next = relinkSource(source, path, oldPath, newPath, (linkpath, from) => this.resolveLink(linkpath, from))
+      if (next !== null) {
+        this.files.set(path, next)
+        changed.push(path)
+      }
+    }
+    return changed
   }
 
   cachedFrontmatter(path: string): CachedFrontmatter {
@@ -176,4 +226,34 @@ export class MemoryTaskStorage implements TaskStorage {
 /** Хранилище в памяти для тестов шлюза и видов среза 3. */
 export function createMemoryTaskStorage(options: MemoryStorageOptions = {}): MemoryTaskStorage {
   return new MemoryTaskStorage(options)
+}
+
+/**
+ * Переписывает wikilinks, ведущие в переименованный файл (репетиция
+ * `FileManager.renameFile`). Форма ссылки сохраняется: короткая запись
+ * `[[Задача]]` остаётся короткой, путь — путём; подзаголовок и алиас не
+ * трогаются. null — в тексте нечего переписывать.
+ */
+function relinkSource(
+  source: string,
+  sourcePath: string,
+  oldPath: string,
+  newPath: string,
+  resolve: (linkpath: string, sourcePath: string) => string | null,
+): string | null {
+  let changed = false
+  const next = source.replace(/\[\[([^[\]]+)\]\]/g, (whole, inner: string) => {
+    const bar = inner.indexOf('|')
+    const hash = inner.indexOf('#')
+    const cut = bar === -1 || hash === -1 ? Math.max(bar, hash) : Math.min(bar, hash)
+    const linkpath = (cut === -1 ? inner : inner.slice(0, cut)).trim()
+    if (linkpath === '' || resolve(linkpath, sourcePath) !== oldPath) {
+      return whole
+    }
+    changed = true
+    const stem = newPath.replace(/\.md$/i, '')
+    const written = linkpath.includes('/') ? stem : stem.split('/').at(-1)!
+    return `[[${written}${cut === -1 ? '' : inner.slice(cut)}]]`
+  })
+  return changed ? next : null
 }

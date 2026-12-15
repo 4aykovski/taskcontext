@@ -16,7 +16,7 @@ export function cloneTask(task: Task): Task {
     notes: task.notes.map(note => ({ ...note })),
     links: task.links.map(link => ({ ...link })),
     questions: task.questions.map(question => ({ ...question })),
-    relations: task.relations.map(relation => ({ ...relation, other: { ...relation.other } })),
+    relations: task.relations.map(relation => ({ ...relation, other: relation.other === null ? null : { ...relation.other } })),
   }
 }
 

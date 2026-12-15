@@ -35,8 +35,10 @@ export function toCard(task: Task): TaskCard {
     current_step: task.current_step,
     steps_done: task.steps_done,
     open_questions: task.open_questions,
-    is_epic: false,
-    relations_count: 0,
+    // Производные связей (ADR 0014): эпик — исходящее ребро `epic`,
+    // счётчик — обе стороны. Связи достраивает индекс шлюза.
+    is_epic: task.relations.some(relation => relation.type === 'epic' && relation.from_id === task.id),
+    relations_count: task.relations.length,
   }
 }
 

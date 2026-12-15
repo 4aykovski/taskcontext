@@ -1,8 +1,9 @@
 import type { TaskStorage } from './storage'
 import type { BrokenTaskItem } from './types'
-import type { FileProblem, ParsedTaskFile } from '@/file'
-import type { BilingualText, Task } from '@/model'
-import { MARKER_KEY, MARKER_VALUE, parseTaskFile } from '@/file'
+import type { FileProblem, FileRelationEntry, ParsedTaskFile, RelationFileKey } from '@/file'
+import type { Relation, Task, TaskRelation } from '@/model'
+import { relationIdOf } from '@/domain'
+import { DUPLICATE_ID_TEXT, MARKER_KEY, MARKER_VALUE, parseTaskFile, RELATION_KEYS } from '@/file'
 import { parseFrontmatterKeyLine, parseScalarValue, splitFrontmatter } from '@/file/frontmatter'
 
 /**
@@ -16,12 +17,6 @@ import { parseFrontmatterKeyLine, parseScalarValue, splitFrontmatter } from '@/f
  * id — нарушение для обоих: оба помечаются проблемой повтора и оба
  * закрываются для записи, пока дубль не исчезнет.
  */
-
-/** Текст проблемы «два файла с одним id» — на двух языках из модели. */
-export const DUPLICATE_ID_TEXT: BilingualText = {
-  ru: 'Два файла претендуют на одну задачу: id повторяется в двух файлах',
-  en: 'Two files claim the same task: the id repeats across two files',
-}
 
 const DUPLICATE_ID_PROBLEM: FileProblem = { place: { kind: 'key', key: 'id' }, text: DUPLICATE_ID_TEXT }
 
@@ -43,9 +38,38 @@ interface Indexed {
   parsed: ParsedTaskFile
 }
 
+/** Файл-держатель ребра: задача, чьё свойство несёт ключ связи (ADR 0010). */
+export interface IndexedRelationHolder {
+  /** id задачи-держателя. */
+  id: string
+  /** Путь файла держателя. */
+  path: string
+  /** Ключ связи, которым записано ребро. */
+  key: RelationFileKey
+  /** Сырая запись в файле держателя — по ней писатель вычищает строку. */
+  entry: string
+}
+
+/**
+ * Ребро индекса: тройка «тип, откуда, куда» плюс держатели ключа. Ребро,
+ * записанное руками в оба файла, склеивается в одно — держателей два.
+ */
+export interface IndexedRelation {
+  /** id из тройки; для `relates` пара упорядочена — обратная запись даёт тот же id. */
+  id: string
+  type: Relation['type']
+  from_id: string
+  to_id: string
+  holders: IndexedRelationHolder[]
+}
+
 /** id записи: у чистого документа — из документа, у сломанного — прочитанный из свойств. */
 function entryId(entry: Indexed): string | null {
   return entry.parsed.broken ? entry.parsed.id : entry.parsed.task.id
+}
+/** Порядок рёбер и связей: устойчивый — тип, источник, цель. */
+function compareRelations(a: Pick<IndexedRelation, 'type' | 'from_id' | 'to_id'>, b: Pick<IndexedRelation, 'type' | 'from_id' | 'to_id'>): number {
+  return a.type.localeCompare(b.type) || a.from_id.localeCompare(b.from_id) || a.to_id.localeCompare(b.to_id)
 }
 
 /** Заголовок записи: у сломанного файла — имя файла, у чистого — название из пути. */
@@ -79,6 +103,21 @@ export class TaskIndex {
   private queues = new Map<string, Promise<unknown>>()
 
   /**
+   * Документы с достроенными связями (`Task.relations` — обе стороны с
+   * карточками соседей, ADR 0010). Объект держится, пока документ не
+   * поменялся: неизменённая задача отдаётся тем же объектом, и подписчики
+   * шлюза не будятся зря. Нарушенные, продублированные и неизвестные id
+   * документов здесь не имеют.
+   */
+  private docsById = new Map<string, Task>()
+
+  /** Связи каждого чистого документа — обе стороны, для сравнения при перестроении. */
+  private relationsById = new Map<string, TaskRelation[]>()
+
+  /** Все рёбра индекса — заготовка графа (4.2) и материал правил шлюза. */
+  private edges: IndexedRelation[] = []
+
+  /**
    * Поколение пути: forget помечает чтения, начатые до удаления или
    * переименования, — их результат индекс не применяет.
    */
@@ -92,19 +131,21 @@ export class TaskIndex {
 
   // ——— запросы ———
 
-  /** Чистый документ id; null — когда id не один, файл сломан или id неизвестен. */
+  /** Чистый документ id с достроенными связями; null — когда id не один, файл сломан или id неизвестен. */
   task(id: string): Task | null {
-    const entries = this.entriesWithId(id)
-    if (entries.length !== 1 || entries[0].parsed.broken) {
-      return null
-    }
-    return entries[0].parsed.task
+    return this.docsById.get(id) ?? null
   }
 
   /** Путь чистого документа id; null — записываться некуда. */
   pathOf(id: string): string | null {
     const entries = this.entriesWithId(id)
     return entries.length === 1 && !entries[0].parsed.broken ? entries[0].path : null
+  }
+
+  /** id записи по пути: из документа или из свойств сломанного файла; null — путь не в индексе. */
+  idAt(path: string): string | null {
+    const entry = this.byPath.get(path)
+    return entry === undefined ? null : entryId(entry)
   }
 
   /** Нарушенная запись id: сломанный файл или повтор id; null — задача чистая или неизвестна. */
@@ -137,19 +178,22 @@ export class TaskIndex {
 
   /** Чистые недублированные документы — материал списков, поиска и счётчиков. */
   allTasks(): Task[] {
-    const counts = this.idCounts()
-    const tasks: Task[] = []
+    return [...this.docsById.values()]
+  }
 
-    for (const entry of this.byPath.values()) {
-      if (!entry.parsed.broken) {
-        const id = entry.parsed.task.id
-        if ((counts.get(id) ?? 0) <= 1) {
-          tasks.push(entry.parsed.task)
-        }
-      }
+  /** Все рёбра индекса: тройки с держателями ключей — правила шлюза и `listRelations`. */
+  relations(): IndexedRelation[] {
+    return this.edges
+  }
+
+  /** id чистой недублированной задачи по пути файла; null — путь не у чистой задачи. */
+  cleanIdAt(path: string): string | null {
+    const parsed = this.byPath.get(path)?.parsed
+    if (parsed === undefined || parsed.broken) {
+      return null
     }
-
-    return tasks
+    const id = parsed.task.id
+    return (this.idCounts().get(id) ?? 0) === 1 ? id : null
   }
 
   // ——— перестроение ———
@@ -184,6 +228,8 @@ export class TaskIndex {
    * представлен. forget идёт мимо очереди пути, поэтому чтение могло
    * остаться в полёте со снимком файла, которого больше нет: поколение
    * помечает такое чтение устаревшим, и syncNow путь не воскрешает.
+   * Связи перестраиваются целиком: держатели рёбер, названных убранным
+   * файлом, теряют ребро и будятся вместе с самой задачей.
    */
   forget(path: string): string[] {
     this.generations.set(path, (this.generations.get(path) ?? 0) + 1)
@@ -193,7 +239,12 @@ export class TaskIndex {
     }
     this.byPath.delete(path)
     const id = entryId(existing)
-    return id === null ? [] : [id]
+    const affected = new Set(this.applyRelations())
+    if (id !== null) {
+      affected.add(id)
+    }
+    this.redecorate(affected)
+    return [...affected]
   }
 
   /** Полное перестроение по списку файлов хранилища: затронуты все известные id. */
@@ -208,6 +259,10 @@ export class TaskIndex {
       }
     }
     this.byPath = entries
+
+    this.docsById.clear()
+    this.applyRelations()
+    this.redecorate(this.knownIds())
 
     return [...new Set([...before, ...this.knownIds()])]
   }
@@ -272,7 +327,10 @@ export class TaskIndex {
       return []
     }
 
-    const affected = new Set<string>()
+    // Связи пересчитываются целиком: правка одного файла меняет рёбра его
+    // задачи и всех задач, названных в её старых и новых ключах; держатели,
+    // чьи связи не сдвинулись, остаются с прежним объектом документа.
+    const affected = new Set(this.applyRelations())
     const before = existing === undefined ? null : entryId(existing)
     if (before !== null) {
       affected.add(before)
@@ -281,7 +339,150 @@ export class TaskIndex {
     if (after !== null) {
       affected.add(after)
     }
+    this.redecorate(affected)
     return [...affected]
+  }
+
+  // ——— связи (ADR 0010) ———
+
+  /**
+   * Пересчитывает рёбра и связи всех чистых задач по текущему разбору.
+   * Рёбра склеиваются по тройке «тип, откуда, куда»: ребро, записанное
+   * руками в оба файла, читается как одно с двумя держателями. Отвечает id,
+   * чьи связи поменялись (по содержанию) против прежних.
+   */
+  private applyRelations(): string[] {
+    const previous = this.relationsById
+    const scanned = this.scanRelations()
+
+    this.relationsById = scanned.relations
+    this.edges = scanned.edges
+
+    const affected = new Set<string>()
+    for (const [id, relations] of scanned.relations) {
+      if (JSON.stringify(previous.get(id)) !== JSON.stringify(relations)) {
+        affected.add(id)
+      }
+    }
+    for (const id of previous.keys()) {
+      if (!scanned.relations.has(id)) {
+        affected.add(id)
+      }
+    }
+    return [...affected]
+  }
+
+  /**
+   * Достраивает документы затронутых id: разбор последнего текста плюс
+   * связи. Объект пересоздаётся только у затронутых — неизменённые задачи
+   * отдают в подписки тот же объект, как и раньше.
+   */
+  private redecorate(ids: Iterable<string>): void {
+    const counts = this.idCounts()
+    for (const id of ids) {
+      const parsed = this.entriesWithId(id)[0]?.parsed
+      const ok = parsed !== undefined && !parsed.broken && (counts.get(id) ?? 0) === 1
+      if (!ok || parsed.broken) {
+        this.docsById.delete(id)
+        continue
+      }
+      this.docsById.set(id, { ...parsed.task, relations: this.relationsById.get(id) ?? [] })
+    }
+  }
+
+  /** Обходит чистые недублированные файлы: тройки рёбер и связи каждой задачи — обе стороны с карточками соседей. */
+  private scanRelations(): { edges: IndexedRelation[], relations: Map<string, TaskRelation[]> } {
+    const counts = this.idCounts()
+    const cleanIds = new Map<string, string>() // путь → id чистой задачи
+    const cleanDocs = new Map<string, { path: string, doc: Task, relations: Record<RelationFileKey, FileRelationEntry[]> }>() // id → путь, документ и записи ключей связей
+    for (const [path, entry] of this.byPath) {
+      const parsed = entry.parsed
+      if (parsed.broken) {
+        continue
+      }
+      const id = parsed.task.id
+      // Дубль id нарушает оба файла (объявление индекса): ни ключей, ни
+      // рёбер от них — сосед по ссылке видит «задача удалена», а не карточку
+      // первого из двух файлов.
+      if ((counts.get(id) ?? 0) > 1 || cleanDocs.has(id)) {
+        continue
+      }
+      cleanIds.set(path, id)
+      cleanDocs.set(id, { path, doc: parsed.task, relations: parsed.relations })
+    }
+
+    /** id задачи на конце ссылки; не разрешается в чистый документ — сырой linkpath записи. */
+    const otherOf = (entry: FileRelationEntry, holderPath: string): string => {
+      if (entry.link === null) {
+        return entry.text
+      }
+      const resolved = this.storage.resolveLink(entry.link.linkpath, holderPath)
+      const id = resolved === null ? null : cleanIds.get(resolved) ?? null
+      return id ?? entry.link.linkpath
+    }
+
+    const edges = new Map<string, IndexedRelation>()
+    for (const [holderId, holder] of cleanDocs) {
+      for (const key of RELATION_KEYS) {
+        for (const item of holder.relations[key]) {
+          if (item.link === null) {
+            continue
+          }
+          const other = otherOf(item, holder.path)
+          // Ключ держит хранящую сторону: `epic` и `blocked_by` — цель,
+          // `related` — создатель (ADR 0010).
+          const [from, to, type] = key === 'related'
+            ? [holderId, other, 'relates'] as const
+            : [other, holderId, key === 'epic' ? 'epic' : 'blocks'] as const
+          const id = relationIdOf(type, from, to)
+          const record: IndexedRelationHolder = { id: holderId, path: holder.path, key, entry: item.text }
+          const existing = edges.get(id)
+          if (existing === undefined) {
+            edges.set(id, { id, type, from_id: from, to_id: to, holders: [record] })
+          }
+          else {
+            existing.holders.push(record)
+          }
+        }
+      }
+    }
+
+    const sorted = [...edges.values()].sort(compareRelations)
+
+    const relations = new Map<string, TaskRelation[]>()
+    for (const id of cleanDocs.keys()) {
+      relations.set(id, [])
+    }
+    for (const edge of sorted) {
+      for (const own of [edge.from_id, edge.to_id]) {
+        const doc = cleanDocs.get(own)
+        if (doc === undefined) {
+          continue
+        }
+        const neighbour = own === edge.from_id ? edge.to_id : edge.from_id
+        const other = cleanDocs.get(neighbour)
+        relations.get(own)!.push({
+          id: edge.id,
+          from_id: edge.from_id,
+          to_id: edge.to_id,
+          type: edge.type,
+          created_at: null,
+          other: other === undefined
+            ? null
+            : {
+                id: neighbour,
+                title: other.doc.title,
+                status: other.doc.status,
+                category: other.doc.category,
+              },
+        })
+      }
+    }
+    for (const list of relations.values()) {
+      list.sort(compareRelations)
+    }
+
+    return { edges: sorted, relations }
   }
 
   private entriesWithId(id: string): Indexed[] {

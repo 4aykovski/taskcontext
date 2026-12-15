@@ -41,6 +41,8 @@ export type FieldRuleKey
     | 'link_url'
     | 'link_title_max'
     | 'relation_explanation_max'
+    | 'relation_self_reference'
+    | 'relation_type_unknown'
 
 /** Тексты правил полей: ключ правила → текст на двух языках. */
 export const FIELD_RULE_TEXTS: Record<FieldRuleKey, BilingualText> = {
@@ -136,6 +138,14 @@ export const FIELD_RULE_TEXTS: Record<FieldRuleKey, BilingualText> = {
     ru: 'Пояснение не может быть длиннее 200 символов',
     en: 'The explanation cannot be longer than 200 characters',
   },
+  relation_self_reference: {
+    ru: 'Задача не может быть связана сама с собой',
+    en: 'A task cannot be related to itself',
+  },
+  relation_type_unknown: {
+    ru: 'Неизвестный тип связи',
+    en: 'Unknown relation type',
+  },
 }
 
 /** Коды конфликта — прежние, как в бывшем API (ADR 0014): интерфейс ветвится по ним как раньше. */
@@ -192,6 +202,21 @@ export const CONFLICT_TEXTS: Record<ConflictCode, BilingualText> = {
   epic_cycle: {
     ru: 'Связь «эпик» не может замкнуть цикл',
     en: 'An epic relation cannot close a cycle',
+  },
+}
+
+/** Ключи «не найдено»: пропавшая задача или связь между задачами. */
+export type NotFoundKey = 'task_not_found' | 'relation_not_found'
+
+/** Тексты «не найдено»: строку для языка выбирает `resolveText` (ADR 0014). */
+export const NOT_FOUND_TEXTS: Record<NotFoundKey, BilingualText> = {
+  task_not_found: {
+    ru: 'Задача не найдена',
+    en: 'The task is not found',
+  },
+  relation_not_found: {
+    ru: 'Связь не найдена',
+    en: 'The relation is not found',
   },
 }
 

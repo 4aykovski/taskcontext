@@ -9,13 +9,14 @@
  */
 
 export { BrokenTaskError, createTaskGateway } from './gateway'
-export type { TaskGateway, TaskGatewayDeps, TaskSubscriber } from './gateway'
+export type { IndexSubscriber, TaskGateway, TaskGatewayDeps, TaskSubscriber } from './gateway'
 export { createMemoryTaskStorage, MemoryTaskStorage } from './memory-storage'
 export type { MemoryStorageOptions } from './memory-storage'
 export type { StorageHandlers, TaskStorage } from './storage'
 export { baseName, joinPath, parentPath } from './storage'
 export type {
   BrokenTaskItem,
+  Relations,
   SearchResult,
   StepAdvanceResult,
   StepUndoAdvanceResult,

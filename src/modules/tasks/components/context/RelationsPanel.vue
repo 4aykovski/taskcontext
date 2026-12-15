@@ -1,0 +1,428 @@
+<script setup lang="ts">
+import type { Ref } from 'vue'
+import type { RelationNavigator } from '../../composables/relation-form'
+import type { Task, TaskCard } from '@/model'
+import { PhLinkSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
+import { computed, nextTick, ref } from 'vue'
+import { STATUS_BY_VALUE, STATUS_TABS } from '@/modules/summary/statuses'
+import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
+import { Button } from '@/shared/ui/button'
+import { interfaceLocale } from '../../composables/locale'
+import { neighborAfterRemoval } from '../../composables/neighbor'
+import { createRelationRemoval } from '../../composables/relation-delete'
+import { createRelationForm } from '../../composables/relation-form'
+import {
+  describeRelation,
+  directionLabel,
+  isRelationMissing,
+  RELATION_TYPE_LABELS,
+  relationDeleteLabel,
+  relationNeighbourTitle,
+  relationTypeLabel,
+  showsDirection,
+} from '../../composables/relation-roles'
+import { useRelationsDeps } from '../../composables/relations-deps'
+
+/**
+ * Вкладка «Связи» (дизайн §2.4.3) — порт
+ * `core-front/src/modules/tasks/components/context/RelationsPanel.vue`.
+ * Форма «Связать с задачей» с выбором цели по статусам, типа и
+ * роли-направления и список карточек связей обеих сторон. Направление в
+ * документе сырое (`from_id`/`to_id`), роль выводит чистый
+ * `relation-roles`; состояние и действия формы — композаблы, тестируемые
+ * без DOM. Отказ создания — сообщением под формой; удаление — тостом с
+ * отменой; клик по соседу открывает его задачу через навигатор (тикет
+ * #11). Список обновляется подпиской шлюза, поэтому компонент только
+ * читает пришедший документ. Встраивание пятой вкладкой — тикет #13.
+ */
+const props = defineProps<{
+  /** Документ задачи: связи читаются из него, текущая задача — цель исключается. */
+  task: Task
+  /** Цели формы: карточки всех статусов; группировка и отсечение текущей — здесь. */
+  targets: TaskCard[]
+}>()
+
+/** Шлюз и навигатор из внедрения: вне вида вкладка не существует. */
+const { gateway, navigator } = useRelationsDeps()
+const nav: RelationNavigator = navigator
+
+/**
+ * Порядок групп целей и их подписи — единая таблица статусов сводки
+ * (`STATUS_TABS`, §2.2 п. 2): группировка формы и карточки связей не
+ * расходятся со сводкой. Подписи — единственное число статуса по
+ * глоссарию («В работе», «Завершена», «В архиве»).
+ */
+const TARGET_GROUPS = STATUS_TABS
+
+const targetElement = ref<HTMLSelectElement | null>(null)
+const deleteButtons = ref<Record<string, HTMLButtonElement | null>>({})
+
+// Язык текстов ошибок — язык Obsidian (ADR 0008): запасного «ру» у
+// поверхностей нет, язык выбирает интерфейс.
+const locale = interfaceLocale()
+
+const form = createRelationForm({ task: taskRef(), gateway, locale })
+const removal = createRelationRemoval({ gateway, locale })
+
+function taskRef(): Ref<Task> {
+  return computed(() => props.task)
+}
+
+const relations = computed(() => props.task.relations)
+
+const relationViews = computed(() => relations.value.map((relation) => {
+  const view = describeRelation(relation, props.task.id)
+  const other = relation.other
+
+  return {
+    relation,
+    view,
+    title: relationNeighbourTitle(relation),
+    missing: isRelationMissing(relation),
+    meta: other === null ? '' : [other.category, STATUS_BY_VALUE[other.status].meta].filter(Boolean).join(' · '),
+    dot: other === null ? 'bg-fg-3' : STATUS_BY_VALUE[other.status].dot,
+    ariaLabel: relationDeleteLabel(relation),
+  }
+}))
+
+/** Цели по статусам в порядке групп; текущая задача в них не попадает. */
+const targetGroups = computed(() => TARGET_GROUPS
+  .map(group => ({
+    ...group,
+    items: props.targets.filter(candidate => candidate.status === group.value && candidate.id !== props.task.id),
+  }))
+  .filter(group => group.items.length > 0))
+
+const hasTargets = computed(() => targetGroups.value.length > 0)
+
+/** Порядок типа связи: стрелки радиогруппы двигаются по нему по кругу. */
+const KIND_ORDER: Array<keyof typeof RELATION_TYPE_LABELS> = ['epic', 'blocks', 'relates']
+
+/** Ссылки на кнопки типа и роли для roving tabindex (как у StatusTabs). */
+const typeButtons = ref<Record<keyof typeof RELATION_TYPE_LABELS, HTMLButtonElement | null>>({ epic: null, blocks: null, relates: null })
+
+const roleButtons = ref<Record<'false' | 'true', HTMLButtonElement | null>>({ false: null, true: null })
+
+/** Ссылка на кнопку типа по её значению. */
+function setTypeButtonRef(kind: keyof typeof RELATION_TYPE_LABELS) {
+  return (element: unknown) => {
+    typeButtons.value[kind] = element as HTMLButtonElement | null
+  }
+}
+
+/** Ссылка на кнопку роли по её значению. */
+function setRoleButtonRef(source: boolean) {
+  return (element: unknown) => {
+    roleButtons.value[String(source) as 'false' | 'true'] = element as HTMLButtonElement | null
+  }
+}
+
+/** Стрелки ←/→ выбирают соседний тип и уводят туда фокус (roving tabindex). */
+function onTypeKeydown(event: KeyboardEvent): void {
+  const next = arrowNeighbour(KIND_ORDER, form.type.value, event.key)
+  if (next === null)
+    return
+
+  event.preventDefault()
+  form.type.value = next
+  typeButtons.value[next]?.focus()
+}
+
+/** Порядок ролей-направлений: источник — текущая задача, затем сосед. */
+const ROLE_ORDER = [false, true] as const
+
+/** Стрелки ←/→ переключают роль-направление и уводят туда фокус (roving tabindex). */
+function onRoleKeydown(event: KeyboardEvent): void {
+  const next = arrowNeighbour(ROLE_ORDER, form.currentIsSource.value, event.key)
+  if (next === null)
+    return
+
+  event.preventDefault()
+  form.currentIsSource.value = next
+  roleButtons.value[String(next) as 'false' | 'true']?.focus()
+}
+
+/** Фокус на поле выбора цели. */
+function focusTarget(): void {
+  targetElement.value?.focus()
+}
+
+/** Создаёт связь; документ придёт подпиской шлюза, цель сбрасывается формой. */
+async function submit(): Promise<void> {
+  const created = await form.submit()
+  if (!created)
+    return
+
+  await nextTick()
+  focusTarget()
+}
+
+/** Удаляет связь; фокус уходит на соседнюю корзину или в поле цели. */
+async function remove(relation: Task['relations'][number]): Promise<void> {
+  const neighbor = neighborAfterRemoval(relations.value, relation.id)
+
+  const removed = await removal.remove(props.task, relation)
+  if (!removed)
+    return
+
+  await nextTick()
+
+  if (neighbor)
+    deleteButtons.value[neighbor.id]?.focus()
+  else
+    focusTarget()
+}
+</script>
+
+<template>
+  <div
+    class="flex min-h-0 flex-1 flex-col"
+  >
+    <div
+      class="min-h-0 flex-1 overflow-y-auto px-4 py-2"
+    >
+      <div
+        class="flex flex-col gap-3"
+      >
+        <!-- Форма: цель, тип, роль-направление; ошибка — под формой. -->
+        <form
+          class="flex flex-col gap-2.5 border-b border-border pb-3"
+          novalidate
+          @submit.prevent="submit"
+        >
+          <template
+            v-if="hasTargets"
+          >
+            <div>
+              <label
+                for="relation-target"
+                class="mb-1.5 block text-[13px] font-medium text-fg-2"
+              >
+                Связать с задачей
+              </label>
+
+              <select
+                id="relation-target"
+                ref="targetElement"
+                v-model="form.targetId.value"
+                class="min-h-9 w-full rounded-md border border-border-ctrl bg-surface-2 px-2.5 py-1.5 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <option
+                  value=""
+                >
+                  Выберите задачу…
+                </option>
+
+                <optgroup
+                  v-for="group in targetGroups"
+                  :key="group.value"
+                  :label="group.single"
+                >
+                  <option
+                    v-for="candidate in group.items"
+                    :key="candidate.id"
+                    :value="candidate.id"
+                  >
+                    {{ candidate.title }}
+                  </option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div>
+              <span
+                id="relation-kind-label"
+                class="mb-1.5 block text-[13px] font-medium text-fg-2"
+              >
+                Тип связи
+              </span>
+
+              <div
+                class="grid grid-cols-3 gap-1.5"
+                role="radiogroup"
+                aria-labelledby="relation-kind-label"
+                @keydown="onTypeKeydown"
+              >
+                <button
+                  v-for="(label, kind) in RELATION_TYPE_LABELS"
+                  :key="kind"
+                  :ref="setTypeButtonRef(kind)"
+                  type="button"
+                  role="radio"
+                  class="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-[6px] border bg-focus-bg px-2 text-[12.5px] font-medium whitespace-nowrap transition-[color,border-color,background-color] duration-150 max-md:min-h-11"
+                  :class="form.type.value === kind ? 'border-border-strong bg-surface-3 text-fg' : 'border-border text-fg-3 hover:border-border-strong hover:text-fg-2'"
+                  :aria-checked="form.type.value === kind"
+                  :tabindex="form.type.value === kind ? 0 : -1"
+                  @click="form.type.value = kind"
+                >
+                  <PhStack
+                    v-if="kind === 'epic'"
+                    :size="13"
+                  />
+                  <PhLinkSimple
+                    v-else-if="kind === 'relates'"
+                    :size="13"
+                  />
+                  {{ label }}
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="showsDirection(form.type.value)"
+              class="grid grid-cols-2 gap-1.5"
+              role="radiogroup"
+              :aria-label="form.type.value === 'epic' ? 'Какая задача является эпиком' : 'Направление зависимости'"
+              @keydown="onRoleKeydown"
+            >
+              <button
+                v-for="source in [false, true]"
+                :key="String(source)"
+                :ref="setRoleButtonRef(source)"
+                type="button"
+                role="radio"
+                class="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-[6px] border px-1.5 text-xs font-medium whitespace-nowrap transition-[color,border-color,background-color] duration-150 max-md:min-h-11"
+                :class="form.currentIsSource.value === source ? 'border-primary bg-surface-2 text-fg' : 'border-border bg-focus-bg text-fg-3 hover:border-border-strong hover:text-fg-2'"
+                :aria-checked="form.currentIsSource.value === source"
+                :tabindex="form.currentIsSource.value === source ? 0 : -1"
+                @click="form.currentIsSource.value = source"
+              >
+                <PhStack
+                  v-if="form.type.value === 'epic'"
+                  :size="13"
+                />
+                {{ directionLabel(form.type.value, source) }}
+              </button>
+            </div>
+
+            <p
+              v-if="form.error.value"
+              class="text-xs leading-[1.5] text-destructive"
+              role="alert"
+            >
+              {{ form.error.value }}
+            </p>
+
+            <div>
+              <Button
+                type="submit"
+                size="sm"
+                :disabled="!form.canAdd.value"
+              >
+                Добавить связь
+              </Button>
+            </div>
+          </template>
+
+          <p
+            v-else
+            class="py-1 text-sm leading-[1.6] text-fg-3"
+          >
+            Других задач пока нет — создайте ещё одну, чтобы связать их.
+          </p>
+        </form>
+
+        <!-- Список связей: тип, подпись роли и метка, сосед, удаление. -->
+        <p
+          v-if="relations.length === 0"
+          class="py-2 text-sm leading-[1.6] text-fg-3"
+        >
+          Связей пока нет. Отметьте эпик, зависимость или смежную задачу — и
+          посмотрите структуру на графе.
+        </p>
+
+        <ul
+          v-else
+          class="flex flex-col gap-2"
+        >
+          <li
+            v-for="row in relationViews"
+            :key="row.relation.id"
+            class="group flex items-start gap-2 rounded-[6px] border border-border bg-focus-bg py-2.5 pr-2 pl-3"
+            :data-relation-id="row.relation.id"
+          >
+            <div
+              class="flex min-w-0 flex-1 flex-col gap-1.5"
+            >
+              <div
+                class="flex flex-wrap items-center gap-1.5"
+              >
+                <span
+                  class="inline-flex items-center gap-1 text-[11.5px] font-medium"
+                  :class="row.relation.type === 'epic' ? 'font-semibold text-fg' : row.relation.type === 'blocks' ? 'text-warning' : 'text-fg-3'"
+                >
+                  <PhStack
+                    v-if="row.relation.type === 'epic'"
+                    :size="12"
+                    class="text-primary"
+                  />
+                  {{ relationTypeLabel(row.relation.type) }}
+                </span>
+
+                <span
+                  v-if="row.view.label !== relationTypeLabel(row.relation.type)"
+                  class="text-[11.5px] text-fg-3"
+                >
+                  {{ row.view.label }}
+                </span>
+
+                <span
+                  v-if="row.view.mark"
+                  class="inline-flex items-center rounded-full border px-1.5 py-px text-[10.5px] font-semibold tracking-[0.02em] uppercase"
+                  :class="row.view.role === 'epic' ? 'border-border-strong bg-surface-3 text-fg' : 'border-border bg-surface text-fg-2'"
+                >
+                  {{ row.view.mark }}
+                </span>
+              </div>
+
+              <button
+                v-if="!row.missing"
+                type="button"
+                class="inline-flex min-w-0 items-center gap-1.5 text-sm leading-[1.4] font-medium text-fg no-underline hover:underline hover:underline-offset-4 max-md:min-h-9"
+                @click="nav.openTask(row.relation.other!.id)"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-[7px] shrink-0 rounded-full"
+                  :class="row.dot"
+                />
+                <span
+                  class="min-w-0 [overflow-wrap:anywhere]"
+                >{{ row.title }}</span>
+              </button>
+              <span
+                v-else
+                class="inline-flex min-w-0 items-center gap-1.5 text-sm leading-[1.4] font-medium text-fg-3"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-[7px] shrink-0 rounded-full bg-fg-3"
+                />
+                <span
+                  class="min-w-0 [overflow-wrap:anywhere]"
+                >{{ row.title }}</span>
+              </span>
+
+              <span
+                v-if="row.meta"
+                class="text-xs text-fg-3"
+              >{{ row.meta }}</span>
+            </div>
+
+            <button
+              :ref="(element) => { deleteButtons[row.relation.id] = element as HTMLButtonElement | null }"
+              type="button"
+              class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
+              :aria-label="row.ariaLabel"
+              @click="remove(row.relation)"
+            >
+              <PhTrash
+                :size="16"
+              />
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</template>
