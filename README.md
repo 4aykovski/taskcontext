@@ -14,15 +14,15 @@ A task context tracker for [Obsidian](https://obsidian.md). Each task is a Markd
 
 ## What a task holds
 
-| Part | What it is |
-|---|---|
-| Focus | The goal: what you want to achieve and how you will know it is done |
-| Steps | The chain of completed steps and the current one |
-| Plan | A separate editable list of what lies ahead |
-| Notes | A dated feed of observations, ideas and pitfalls |
-| Links | External links |
-| Questions | Open questions, marked resolved once answered |
-| Relations | Links to other tasks: epic, blocked by, related |
+| Part      | What it is                                                          |
+| --------- | ------------------------------------------------------------------- |
+| Focus     | The goal: what you want to achieve and how you will know it is done |
+| Steps     | The chain of completed steps and the current one                    |
+| Plan      | A separate editable list of what lies ahead                         |
+| Notes     | A dated feed of observations, ideas and pitfalls                    |
+| Links     | External links                                                      |
+| Questions | Open questions, marked resolved once answered                       |
+| Relations | Links to other tasks: epic, blocked by, related                     |
 
 Tasks are collected in a summary grid with filters by category and tags, found through a command line and connected on the graph.
 
@@ -31,6 +31,37 @@ Tasks are collected in a summary grid with filters by category and tags, found t
 Tasks are plain Markdown files in your vault, marked with the `taskcontext: task` property. The plugin owns its own properties and sections and leaves everything else in the note untouched. Relations between tasks are ordinary `[[wikilinks]]` in properties, so Obsidian's graph and backlinks see them as well. You can read and edit the files without the plugin.
 
 Decisions are recorded as ADRs in [`docs/adr`](docs/adr).
+
+## Development
+
+Prerequisites: [bun](https://bun.sh) 1.3.14 (the version CI pins) and [Obsidian](https://obsidian.md) 1.15.1 or newer for live checks.
+
+```bash
+bun install
+```
+
+### Development cycle
+
+1. `bun run build` — type-checks the code and builds it into `dist/`.
+2. Copy `main.js`, `manifest.json` and `styles.css` from `dist/` into `<vault>/.obsidian/plugins/taskcontext/`.
+3. Enable TaskContext in Obsidian (Settings → Community plugins); if it is already enabled, disable and enable it again or restart the app.
+4. Check the developer console for errors and warnings.
+
+### Build
+
+`bun run build` runs `vue-tsc -b && vite build`: first the type check, then the Vite library build. `dist/` gets `main.js` (CommonJS; `obsidian`, Electron, Node built-ins and the CodeMirror packages stay external), `styles.css` (Tailwind v4 without preflight, scoped to the plugin's root container) and `manifest.json` copied from the repository root.
+
+### Tests
+
+`bun run test` runs the `*.test.ts` files that live next to the sources (`bun test`).
+
+### Lint
+
+`bun run lint` runs eslint, which also formats CSS, HTML and Markdown via prettier. `bun run lint:fix` applies the automatic fixes.
+
+### Release
+
+Pushing a `v*` tag runs the release workflow: it builds the plugin and publishes a GitHub Release with `dist/main.js`, `dist/manifest.json` and `dist/styles.css` attached — the three files Obsidian installs the plugin from. Before tagging, update `version` in `manifest.json` and add the `"version": "minAppVersion"` mapping to `versions.json`; the workflow does not touch `versions.json`.
 
 ## License
 

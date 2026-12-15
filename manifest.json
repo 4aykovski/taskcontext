@@ -1,0 +1,9 @@
+{
+  "id": "taskcontext",
+  "name": "TaskContext",
+  "version": "0.0.0",
+  "minAppVersion": "1.15.1",
+  "description": "Personal work-context tracker: every task is a note that keeps the goal, status, step chain, plan and links, so you can pick up where you stopped.",
+  "author": "4aykovski",
+  "isDesktopOnly": true
+}

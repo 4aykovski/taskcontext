@@ -1,0 +1,147 @@
+/* Токен-файл TaskContext (дизайн-документ §1). Preflight выключен — он
+   переписал бы базовые стили всего Obsidian, поэтому из Tailwind берутся
+   только тема и утилиты (в разборе `@import 'tailwindcss'`).
+
+   Токены объявлены на корневом контейнере плагина (src/root.ts), база и
+   утилиты не выходят за него. Значения токенов — тёмная тема
+   дизайн-документа (§1.2) как есть; посадку на переменные темы Obsidian
+   делает тикет 5.1. */
+@import 'tailwindcss/theme.css' theme(reference);
+@import 'tw-animate-css';
+
+/* Вариант dark следует классу темы Obsidian, а не классу веб-оболочки:
+   Obsidian ставит `.theme-dark` на body, поэтому тёмные утилиты shadcn
+   переключаются вместе с темой vault. Значения токенов при этом
+   остаются тёмной темой дизайн-документа (§1.2), пока тикет 5.1 не
+   посадит их на переменные темы Obsidian. */
+@custom-variant dark (&:is(.theme-dark *));
+
+/* Маппинг токенов темы в утилиты Tailwind (дизайн §1.7). */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Токены дизайна сверх дефолтных shadcn (дизайн §1.2). */
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-focus-bg: var(--focus-bg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-border-strong: var(--border-strong);
+  --color-border-ctrl: var(--border-ctrl);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+
+  /* Тень карточки в hover (дизайн §1.2) поверх дефолта Tailwind; токен
+     дизайна зовётся --shadow-card, чтобы не пересекаться с переменной
+     темы Tailwind --shadow-sm. */
+  --shadow-sm: var(--shadow-card);
+
+  /* Радиусы от --radius (дизайн §1.7): 0.625rem, как у дефолта shadcn. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-heading: var(--font-sans);
+}
+
+/* Токены на корневом контейнере (D5): на :root они перебили бы переменные
+   темы всего Obsidian — например, shadcn --accent (подложка hover) против
+   акцента Obsidian. */
+@layer theme {
+  .taskcontext {
+    --background: #111113;
+    --foreground: #f4f4f5;
+    --card: #1a1a1d;
+    --card-foreground: #f4f4f5;
+    --popover: #1a1a1d;
+    --popover-foreground: #f4f4f5;
+    --primary: #ffffff;
+    --primary-foreground: #09090b;
+    --secondary: #212125;
+    --secondary-foreground: #f4f4f5;
+    --muted: #212125;
+    --muted-foreground: #94949c;
+    /* --accent в shadcn — фон hover, не акцент дизайна: белый акцент
+       дизайна — это --primary и --ring (дизайн §1.7). */
+    --accent: #212125;
+    --accent-foreground: #f4f4f5;
+    --destructive: #f87171;
+    /* Опасный цвет светлый, поэтому текст на нём тёмный — как --on-accent
+       на --primary (дизайн §1.2: цвет — носитель состояния, контраст
+       важнее). */
+    --destructive-foreground: #09090b;
+    --border: #2c2c31;
+    --input: #6b6b75;
+    --ring: #ffffff;
+    --radius: 0.625rem;
+
+    /* Токены дизайна сверх дефолтных shadcn (дизайн §1.2). */
+    --surface-2: #212125;
+    --surface-3: #2a2a2f;
+    --focus-bg: #0c0c0d;
+    --fg-2: #bfbfc7;
+    --fg-3: #94949c;
+    --border-strong: #3f3f46;
+    --border-ctrl: #787882;
+    --on-accent: #09090b;
+    --success: #4ade80;
+    /* Подложка успеха (§1.2): та же гамма, что --success, десятая доля. */
+    --success-bg: rgba(74, 222, 128, 0.12);
+    /* Тень плавающих поверхностей — командной строки (§1.4); тост (§3.3)
+       переиспользует её. Имя не из темы Tailwind: класс вида
+       shadow-(--shadow-surface) иначе заставил бы Tailwind определить
+       переменную на :root. */
+    --shadow-surface: 0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    /* Тень карточки в hover (дизайн §1.2). */
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --warning: #fbbf24;
+
+    /* Отступ safe area снизу (нижняя системная панель на мобильных):
+       раскладка добавляет его к полям; на десктопе равен нулю. */
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* База shadcn и утилиты Tailwind внутри корневого контейнера: правило вне
+   @scope действовало бы на весь Obsidian. Утилиты — без слоя: неслоёные
+   правила Obsidian всегда перекрывают слоёные, и тогда h-9 или shadow-xs
+   не смогли бы перебить правило button. */
+@scope (.taskcontext) {
+  @layer base {
+    * {
+      @apply border-border outline-ring/50;
+    }
+
+    /* Фокус-кольцо дизайна (§1.4, §5.2): 2px с отступом 2px, цвет — белый
+       акцент (--ring). Только с клавиатуры (:focus-visible, §3.1): после
+       мыши или касания подсветки фокуса нет нигде. Без правила WebKit
+       рисует своё системное кольцо, например на <h1 tabindex="-1"> после
+       смены экрана. */
+    :focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+
+  @tailwind utilities;
+}
