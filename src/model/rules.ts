@@ -142,9 +142,18 @@ export function linkTitleRule(value: string): BilingualText | null {
   return lengthRule('link_title_max', LIMITS.linkTitle)(value)
 }
 
-/** Пояснение связи, до 200 (тикет #4): пустое законно. */
+/**
+ * Скобки и переводы строк в пояснении: алиас ссылки `[[…|пояснение]]`
+ * разбирается до первого `]`, а перевод строки рвёт потоковый список
+ * YAML, — запись не удержит такое пояснение, связь осталась бы непрочитанной
+ * (ADR 0010).
+ */
+const RELATION_EXPLANATION_FORBIDDEN = /[[\]\r\n]/
+
+/** Пояснение связи, до 200 и без `[`, `]` и переводов строк (ADR 0010, тикет #4): пустое законно. */
 export function relationExplanationRule(value: string): BilingualText | null {
   return lengthRule('relation_explanation_max', LIMITS.relationExplanation)(value)
+    ?? (RELATION_EXPLANATION_FORBIDDEN.test(value) ? broken('relation_explanation_characters') : null)
 }
 
 /** Календарная дата `YYYY-MM-DD`: по четыре цифры года, месяца и дня, день в границах месяца — как `time.Parse(time.DateOnly)` в Go. */

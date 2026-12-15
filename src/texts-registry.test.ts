@@ -15,6 +15,7 @@ import { FAILED_TEXTS, MENU_TEXTS, TRANSITIONS, UNDO_TEXTS } from '@/modules/sum
 import { TEXTS as OPEN_SUMMARY_NUMBER_TEXTS } from '@/modules/summary/composables/open-summary-number'
 import { TEXTS as SUMMARY_PAGE_TEXTS } from '@/modules/summary/pages/summary-page.texts'
 import { STATUS_BY_VALUE } from '@/modules/summary/statuses'
+import { TEXTS as RELATIONS_PANEL_TEXTS } from '@/modules/tasks/components/context/RelationsPanel.texts'
 import { TEXTS as RELATION_EXPLANATION_TEXTS } from '@/modules/tasks/composables/relation-explanation'
 import { COMMAND_NAMES } from '@/navigation/commands.texts'
 import { ENTRY_POINT_TEXTS } from '@/navigation/entry-point-texts'
@@ -58,6 +59,7 @@ const TABLES: Array<[string, Record<string, BilingualText>]> = [
   ['summary: SummaryPage', SUMMARY_PAGE_TEXTS],
   ['summary: переходы по номеру', OPEN_SUMMARY_NUMBER_TEXTS],
   ['tasks: пояснение связи', RELATION_EXPLANATION_TEXTS],
+  ['tasks: вкладка «Связи»', RELATIONS_PANEL_TEXTS],
   ['summary: «Отменить» перехода', { undo: UNDO_TEXTS }],
   ['summary: запасной текст перехода', { failed: FAILED_TEXTS }],
   ['summary: меню «⋯»', MENU_TEXTS],

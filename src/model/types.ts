@@ -234,6 +234,6 @@ export interface TaskRelationCreateRequest {
  * Правка пояснения связи (ADR 0010: хранится алиасом ссылки). Пустая строка
  * законна — стирает пояснение, у ссылки не остаётся алиаса.
  */
-export interface RelationUpdateRequest {
+export interface TaskRelationUpdateRequest {
   explanation: string
 }

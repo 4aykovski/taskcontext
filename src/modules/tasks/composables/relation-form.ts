@@ -30,6 +30,17 @@ const FALLBACK_TEXTS: Record<'fields' | 'broken' | 'failed', BilingualText> = {
   failed: { ru: 'Не удалось выполнить операцию', en: 'The operation failed' },
 }
 
+/**
+ * Нарушенное правило пояснения из ошибки: текст поля `explanation`, иначе
+ * null. Форма создания показывает его под полем, правка на месте — под
+ * своим (общая ветка ошибок карты полей).
+ */
+export function explanationProblem(cause: unknown): BilingualText | null {
+  return cause instanceof ValidationError && cause.fields.explanation !== undefined
+    ? cause.fields.explanation
+    : null
+}
+
 /** Текст ошибки связи для показа: двуязычные тексты модели, иначе запасной. */
 export function relationErrorText(cause: unknown, locale: Locale = 'ru'): string {
   if (cause instanceof ValidationError) {
@@ -120,9 +131,10 @@ export function createRelationForm(deps: {
       return true
     }
     catch (cause) {
-      // Лимит пояснения держит домен: его текст — под полем, отдельно от ошибки формы.
-      if (cause instanceof ValidationError && cause.fields.explanation !== undefined) {
-        explanationError.value = resolveText(cause.fields.explanation, locale)
+      // Правило пояснения держит домен: его текст — под полем, отдельно от ошибки формы.
+      const problem = explanationProblem(cause)
+      if (problem !== null) {
+        explanationError.value = resolveText(problem, locale)
         return false
       }
       error.value = relationErrorText(cause, locale)

@@ -9,6 +9,48 @@
  * с корнем переживает — ровно как в живом Obsidian.
  */
 
+/**
+ * Стиль подставки: Vue пишет инлайновые стили и присваиванием, и
+ * `setProperty` (свои свойства `--…`), чтение — по ключам — подставка
+ * копит их в карте и отдаёт обеими дорогами.
+ */
+function createShimStyle(): CSSStyleDeclaration {
+  const values: Record<string, string> = {}
+  const api = {
+    setProperty(name: string, value: string, priority?: string): void {
+      values[name] = priority === undefined ? String(value) : `${String(value)} !important`
+    },
+    removeProperty(name: string): string {
+      const value = values[name] ?? ''
+      delete values[name]
+      return value
+    },
+    getPropertyValue(name: string): string {
+      return values[name] ?? ''
+    },
+    get length(): number {
+      return Object.keys(values).length
+    },
+    item(index: number): string {
+      return Object.keys(values)[index] ?? ''
+    },
+  }
+  return new Proxy(api as Record<string | symbol, unknown>, {
+    get: (target, key) => (key in target ? target[key] : values[key as string]),
+    set: (target, key, value) => {
+      if (key in target)
+        target[key] = value
+      else
+        values[key as string] = String(value)
+      return true
+    },
+    deleteProperty: (_target, key) => {
+      delete values[key as string]
+      return true
+    },
+  }) as unknown as CSSStyleDeclaration
+}
+
 /** Узел подставки: элементы, текст и комментарии одним классом. */
 class ShimNode {
   nodeType: number
@@ -23,8 +65,20 @@ class ShimNode {
     names: new Set<string>(),
   }
 
-  style: Record<string, string> = {}
+  style: CSSStyleDeclaration = createShimStyle()
   text = ''
+
+  /** Значение поля ввода: v-model Vue пишет его обычным присваиванием. */
+  value = ''
+
+  /** Слушатели событий: ставит Vue (`patchEvent`, директива `v-model`), поднимает `shimDispatch`. */
+  listeners = new Map<string, Set<(event: Event) => void>>()
+
+  /** Фокус подставки: у документа `activeElement` — null, фокус видно у узла (`shimFocused`). */
+  focused = false
+
+  /** Каретка однострочного поля, поставленная `setSelectionRange` (`shimSelection`). */
+  selection: { start: number, end: number } | null = null
 
   constructor(type: number, tag = '') {
     this.nodeType = type
@@ -87,6 +141,34 @@ class ShimNode {
 
   remove(): void {
     this.parentNode?.removeChild(this)
+  }
+
+  addEventListener(type: string, handler: (event: Event) => void): void {
+    const listeners = this.listeners.get(type) ?? new Set()
+    listeners.add(handler)
+    this.listeners.set(type, listeners)
+  }
+
+  removeEventListener(type: string, handler: (event: Event) => void): void {
+    this.listeners.get(type)?.delete(handler)
+  }
+
+  /** Поднимает событие у узла: слушатели тех же типов — по порядку, `target` — узел. */
+  dispatchEvent(event: Event): boolean {
+    Object.defineProperty(event, 'target', { configurable: true, value: this })
+    for (const handler of [...this.listeners.get(event.type) ?? []])
+      handler(event)
+    return true
+  }
+
+  /** Настоящего фокуса у подставки нет (`activeElement` — null): `focus()` только помечает узел. */
+  focus(): void {
+    this.focused = true
+  }
+
+  /** Каретка поля: панель связей ставит её в конец прежнего текста при открытии правки. */
+  setSelectionRange(start: number, end: number): void {
+    this.selection = { start, end }
   }
 
   get firstChild(): ShimNode | null {
@@ -221,6 +303,22 @@ globalThis.HTMLElement = ShimNode as unknown as typeof HTMLElement
 class ShimSVGElement {}
 globalThis.SVGElement = ShimSVGElement as unknown as typeof SVGElement
 
+// Вычисленный стиль подставке не нужен: reka-ui копирует zIndex с
+// содержимого на поппер — заглушка отвечает пустым стилем.
+globalThis.getComputedStyle = (() => ({ zIndex: '' })) as unknown as typeof getComputedStyle
+
+// reka-ui следит MutationObserver'ом за id смонтированных триггеров и
+// содержимого (aria-describedby), подставке следить не за чем — заглушка.
+class ShimMutationObserver {
+  constructor(_callback: MutationCallback) {}
+  observe(): void {}
+  disconnect(): void {}
+  takeRecords(): MutationRecord[] {
+    return []
+  }
+}
+globalThis.MutationObserver = ShimMutationObserver as unknown as typeof MutationObserver
+
 /** Дочерние узлы элемента подставки: разбор результата монтирования. */
 export function shimChildren(element: Element): Element[] {
   return [...(element as unknown as ShimNode).childNodes] as unknown as Element[]
@@ -235,4 +333,19 @@ export function shimAttribute(element: Element, name: string): string | null {
 /** Удалён ли элемент из документа подставки. */
 export function shimDetached(element: Element): boolean {
   return !documentShim.contains(element as unknown as ShimNode)
+}
+
+/** Ставил ли узел фокус подставке: `focus()` у узла только помечает его. */
+export function shimFocused(element: Element): boolean {
+  return (element as unknown as ShimNode).focused
+}
+
+/** Каретка, поставленная узлу `setSelectionRange`; null — каретку не ставили. */
+export function shimSelection(element: Element): { start: number, end: number } | null {
+  return (element as unknown as ShimNode).selection
+}
+
+/** Поднимает событие у узла подставки: слушатели навесил Vue через `addEventListener`. */
+export function shimDispatch(element: Element, event: Event): void {
+  ;(element as unknown as ShimNode).dispatchEvent(event)
 }

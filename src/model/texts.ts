@@ -41,6 +41,7 @@ export type FieldRuleKey
     | 'link_url'
     | 'link_title_max'
     | 'relation_explanation_max'
+    | 'relation_explanation_characters'
     | 'relation_self_reference'
     | 'relation_type_unknown'
 
@@ -137,6 +138,10 @@ export const FIELD_RULE_TEXTS: Record<FieldRuleKey, BilingualText> = {
   relation_explanation_max: {
     ru: 'Пояснение не может быть длиннее 200 символов',
     en: 'The explanation cannot be longer than 200 characters',
+  },
+  relation_explanation_characters: {
+    ru: 'Пояснение не может содержать `[`, `]` и переводы строк — они не удерживаются записью связи',
+    en: 'The explanation cannot contain `[`, `]` or line breaks — the relation entry cannot hold them',
   },
   relation_self_reference: {
     ru: 'Задача не может быть связана сама с собой',

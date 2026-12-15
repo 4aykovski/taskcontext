@@ -1,9 +1,9 @@
 import type { TaskStorage } from './storage'
-import type { IndexedRelation } from './task-index'
+import type { IndexedRelation, IndexedRelationHolder } from './task-index'
 import type { BrokenTaskItem, Relations, SearchResult, StepAdvanceResult, StepUndoAdvanceResult, TaskFacets, TaskList, TaskListParams, TaskSearchParams, TaskSort, TaskStatusCounts } from './types'
 import type { DomainDeps } from '@/domain'
 import type { FileProblem, FileRelationEntry, RelationFileKey } from '@/file'
-import type { BilingualText, Link, Note, PlanItem, Question, Relation, RelationTask, RelationUpdateRequest, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskRelation, TaskRelationCreateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
+import type { BilingualText, Link, Note, PlanItem, Question, Relation, RelationTask, Step, Task, TaskCreateRequest, TaskLinkCreateRequest, TaskRelation, TaskRelationCreateRequest, TaskRelationUpdateRequest, TaskStatus, TaskStepUpdateRequest, TaskUpdateRequest } from '@/model'
 import {
   addFirstStep,
   advanceStep,
@@ -39,7 +39,7 @@ import { ConflictError, NOT_FOUND_TEXTS, NotFoundError, ValidationError } from '
 import { sanitizeFileName, uniqueFileName } from './naming'
 import { buildFacets, buildListPage, buildStatusCounts, searchCards, splitSearchWords } from './query'
 import { baseName, joinPath, normalizeFolder, parentPath } from './storage'
-import { TaskIndex } from './task-index'
+import { relationEdgeOf, TaskIndex } from './task-index'
 
 /**
  * Шлюз задач (ADR 0009: единственное место, через которое интерфейс ходит
@@ -138,7 +138,7 @@ export interface TaskGateway {
   /** Удаляет связь по id из тройки; рёбра на пропавшую задачу удаляются той же операцией. */
   deleteRelation: (relationId: string) => Promise<void>
   /** Правит пояснение связи по id из тройки; пустая строка стирает алиас (ADR 0010, 4.3). */
-  updateRelation: (relationId: string, body: RelationUpdateRequest) => Promise<void>
+  updateRelation: (relationId: string, body: TaskRelationUpdateRequest) => Promise<void>
   createPlanItem: (taskId: string, text: string) => Promise<PlanItem>
   updatePlanItem: (taskId: string, itemId: string, text: string) => Promise<PlanItem>
   deletePlanItem: (taskId: string, itemId: string) => Promise<void>
@@ -399,6 +399,38 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
     return (resolved === null ? undefined : index.cleanIdAt(resolved)) ?? entry.link.linkpath
   }
 
+  /**
+   * Правка держателей одного ребра: каждому файлу-держателю — его ключ и
+   * операция над текущими записями (свежий holderId — из разбора файла).
+   * Возвращает пути тронутых файлов.
+   */
+  async function rewriteEdgeHolders(
+    holders: readonly IndexedRelationHolder[],
+    operation: (entries: FileRelationEntry[], holderId: string, holder: IndexedRelationHolder) => FileRelationEntry[],
+  ): Promise<Set<string>> {
+    const touched = new Set<string>()
+    for (const holder of holders) {
+      await rewriteRelationKey(holder.path, holder.key, (entries, holderId) => operation(entries, holderId, holder))
+      touched.add(holder.path)
+    }
+    return touched
+  }
+
+  /** Сдвигает `updated` задачам на концах ребра, чьи файлы держатели не трогали (ADR 0010). */
+  async function touchEdgeEndpoints(edge: Pick<IndexedRelation, 'from_id' | 'to_id'>, touched: Set<string>): Promise<void> {
+    for (const endpointId of [edge.from_id, edge.to_id]) {
+      if (!isTaskId(endpointId)) {
+        continue
+      }
+      const path = index.pathOf(endpointId)
+      if (path === null || touched.has(path)) {
+        continue
+      }
+      await mutate(endpointId, task => touchTask(task, domain))
+      touched.add(path)
+    }
+  }
+
   async function requireDoc(taskId: string): Promise<Task> {
     const doc = index.task(taskId)
     if (doc !== null) {
@@ -633,38 +665,22 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
         throw notFound(RELATION_NOT_FOUND)
       }
 
-      // Ребро, записанное руками в оба файла, склеивается в одно — вычищаем запись из каждого держателя.
-      const touched = new Set<string>()
-      for (const holder of edge.holders) {
-        await rewriteRelationKey(holder.path, holder.key, (entries, holderId) => {
-          let removed = false
-          return entries.filter((entry) => {
-            if (removed) {
-              return true
-            }
-            const [from, to, type] = holder.key === 'related'
-              ? [holderId, sideOfEntry(entry, holder.path), 'relates'] as const
-              : [sideOfEntry(entry, holder.path), holderId, holder.key === 'epic' ? 'epic' : 'blocks'] as const
-            const matches = relationIdOf(type, from, to) === edge.id
-            removed = matches
-            return !matches
-          })
+      // Ребро, записанное руками в оба файла, склеивается в одно — вычищаем первую совпавшую запись из каждого держателя.
+      const touched = await rewriteEdgeHolders(edge.holders, (entries, holderId, holder) => {
+        let removed = false
+        return entries.filter((entry) => {
+          if (removed) {
+            return true
+          }
+          const edgeOfEntry = relationEdgeOf(holderId, sideOfEntry(entry, holder.path), holder.key)
+          const matches = relationIdOf(edgeOfEntry.type, edgeOfEntry.from_id, edgeOfEntry.to_id) === edge.id
+          removed = matches
+          return !matches
         })
-        touched.add(holder.path)
-      }
+      })
 
       // `updated` у обеих задач (ADR 0010): файлы концов, не тронутые вычисткой ключей.
-      for (const endpointId of [edge.from_id, edge.to_id]) {
-        if (!isTaskId(endpointId)) {
-          continue
-        }
-        const path = index.pathOf(endpointId)
-        if (path === null || touched.has(path)) {
-          continue
-        }
-        await mutate(endpointId, task => touchTask(task, domain))
-        touched.add(path)
-      }
+      await touchEdgeEndpoints(edge, touched)
     },
 
     async updateRelation(relationId, body) {
@@ -676,43 +692,27 @@ export async function createTaskGateway(deps: TaskGatewayDeps): Promise<TaskGate
         throw notFound(RELATION_NOT_FOUND)
       }
 
-      // Пояснение вписывается в совпадающую запись каждого держателя: ребро,
+      // Пояснение вписывается в первую совпавшую запись каждого держателя: ребро,
       // записанное руками в оба файла, остаётся одним (ADR 0010). Запись
       // каноническая из разобранной ссылки — подзаголовок не сохраняется.
-      const touched = new Set<string>()
-      for (const holder of edge.holders) {
-        await rewriteRelationKey(holder.path, holder.key, (entries, holderId) => {
-          let replaced = false
-          return entries.map((entry) => {
-            if (replaced || entry.link === null) {
-              return entry
-            }
-            const [from, to, type] = holder.key === 'related'
-              ? [holderId, sideOfEntry(entry, holder.path), 'relates'] as const
-              : [sideOfEntry(entry, holder.path), holderId, holder.key === 'epic' ? 'epic' : 'blocks'] as const
-            if (relationIdOf(type, from, to) !== edge.id) {
-              return entry
-            }
-            replaced = true
-            const text = wikilinkFor(entry.link.linkpath, explanation)
-            return { text, link: { linkpath: entry.link.linkpath, alias: explanation } }
-          })
+      const touched = await rewriteEdgeHolders(edge.holders, (entries, holderId, holder) => {
+        let replaced = false
+        return entries.map((entry) => {
+          if (replaced || entry.link === null) {
+            return entry
+          }
+          const edgeOfEntry = relationEdgeOf(holderId, sideOfEntry(entry, holder.path), holder.key)
+          if (relationIdOf(edgeOfEntry.type, edgeOfEntry.from_id, edgeOfEntry.to_id) !== edge.id) {
+            return entry
+          }
+          replaced = true
+          const text = wikilinkFor(entry.link.linkpath, explanation)
+          return { text, link: { linkpath: entry.link.linkpath, alias: explanation } }
         })
-        touched.add(holder.path)
-      }
+      })
 
       // Правка связи сдвигает updated обеих задач, как создание и удаление.
-      for (const endpointId of [edge.from_id, edge.to_id]) {
-        if (!isTaskId(endpointId)) {
-          continue
-        }
-        const path = index.pathOf(endpointId)
-        if (path === null || touched.has(path)) {
-          continue
-        }
-        await mutate(endpointId, task => touchTask(task, domain))
-        touched.add(path)
-      }
+      await touchEdgeEndpoints(edge, touched)
     },
 
     async createPlanItem(taskId, text) {

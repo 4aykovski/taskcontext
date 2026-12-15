@@ -68,6 +68,26 @@ describe('createRelation — правила полей заявки', () => {
       expect((cause as ValidationError).fields.type?.ru).toBe('Неизвестный тип связи')
     }
   })
+
+  it('скобки и переводы строк — текст по полю explanation, файл не пишется и связи нет', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+    const before = await storage.read(`Задачи/${task.title}.md`)
+
+    for (const explanation of ['см. [1]', 'тире ] тире', 'строка\nвторая']) {
+      const cause = await gateway.createRelation(task.id, { target_id: other.id, type: 'relates', explanation })
+        .then(() => null, (error: unknown) => error)
+
+      expect(cause).toBeInstanceOf(ValidationError)
+      expect((cause as ValidationError).fields.explanation).toEqual(FIELD_RULE_TEXTS.relation_explanation_characters)
+    }
+
+    // Пояснение не удержалось бы алиасом ссылки: связь без связи — потеря данных,
+    // поэтому ни записи, ни ребра не остаётся.
+    expect(await storage.read(`Задачи/${task.title}.md`)).toBe(before)
+    expect((await gateway.getTask(task.id)).relations).toHaveLength(0)
+    expect((await gateway.getTask(other.id)).relations).toHaveLength(0)
+  })
 })
 
 describe('createRelation — цель не разрешается в чистый документ', () => {
@@ -647,6 +667,27 @@ describe('updateRelation — правка пояснения (4.3)', () => {
 
     await expect(gateway.updateRelation(id, { explanation: 'п'.repeat(201) })).rejects.toThrow(ValidationError)
     expect(await storage.read(`Задачи/${task.title}.md`)).toBe(before)
+  })
+
+  it('скобки — ValidationError по полю explanation, файл не пишется и прежнее пояснение живо', async () => {
+    const { storage, gateway } = await makeWorld()
+    const { task, other } = await threeTasks(gateway)
+    await gateway.createRelation(task.id, { target_id: other.id, type: 'relates', explanation: 'зачем связь' })
+    const before = await storage.read(`Задачи/${task.title}.md`)
+    const id = (await gateway.getTask(task.id)).relations[0]!.id
+
+    for (const explanation of ['см. [1]', 'тире ] тире', 'строка\nвторая']) {
+      const cause = await gateway.updateRelation(id, { explanation })
+        .then(() => null, (error: unknown) => error)
+
+      expect(cause).toBeInstanceOf(ValidationError)
+      expect((cause as ValidationError).fields.explanation).toEqual(FIELD_RULE_TEXTS.relation_explanation_characters)
+    }
+
+    // Живая связь не стирается: правка с непишущимся пояснением — ошибка, а не потеря ребра.
+    expect(await storage.read(`Задачи/${task.title}.md`)).toBe(before)
+    expect((await gateway.getTask(task.id)).relations[0]!.explanation).toBe('зачем связь')
+    expect((await gateway.getTask(other.id)).relations[0]!.explanation).toBe('зачем связь')
   })
 })
 

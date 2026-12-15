@@ -1,5 +1,6 @@
 import type { TaskStorage } from './storage'
 import type { BrokenTaskItem } from './types'
+import type { RelationEndpoints } from '@/domain'
 import type { FileProblem, FileRelationEntry, ParsedTaskFile, RelationFileKey } from '@/file'
 import type { Relation, Task, TaskRelation } from '@/model'
 import { relationIdOf } from '@/domain'
@@ -68,6 +69,21 @@ export interface IndexedRelation {
 /** id записи: у чистого документа — из документа, у сломанного — прочитанный из свойств. */
 function entryId(entry: Indexed): string | null {
   return entry.parsed.broken ? entry.parsed.id : entry.parsed.task.id
+}
+
+/**
+ * Ребро записи на конце ссылки: тройка «тип, откуда, куда» по ключу
+ * держателя и соседу записи (ADR 0010). Ключ держит хранящую сторону:
+ * `epic` и `blocked_by` — цель, `related` — создателя.
+ */
+export function relationEdgeOf(
+  holderId: string,
+  otherId: string,
+  key: RelationFileKey,
+): RelationEndpoints {
+  return key === 'related'
+    ? { from_id: holderId, to_id: otherId, type: 'relates' }
+    : { from_id: otherId, to_id: holderId, type: key === 'epic' ? 'epic' : 'blocks' }
 }
 /** Порядок рёбер и связей: устойчивый — тип, источник, цель. */
 function compareRelations(a: Pick<IndexedRelation, 'type' | 'from_id' | 'to_id'>, b: Pick<IndexedRelation, 'type' | 'from_id' | 'to_id'>): number {
@@ -431,18 +447,14 @@ export class TaskIndex {
             continue
           }
           const other = otherOf(item, holder.path)
-          // Ключ держит хранящую сторону: `epic` и `blocked_by` — цель,
-          // `related` — создатель (ADR 0010).
-          const [from, to, type] = key === 'related'
-            ? [holderId, other, 'relates'] as const
-            : [other, holderId, key === 'epic' ? 'epic' : 'blocks'] as const
-          const id = relationIdOf(type, from, to)
+          const edge = relationEdgeOf(holderId, other, key)
+          const id = relationIdOf(edge.type, edge.from_id, edge.to_id)
           const record: IndexedRelationHolder = { id: holderId, path: holder.path, key, entry: item.text }
           const existing = edges.get(id)
           if (existing === undefined) {
             // Ребро, записанное руками в оба файла, склеивается в одно:
             // пояснение берётся у первой держащей записи.
-            edges.set(id, { id, type, from_id: from, to_id: to, explanation: item.link.alias, holders: [record] })
+            edges.set(id, { id, type: edge.type, from_id: edge.from_id, to_id: edge.to_id, explanation: item.link.alias, holders: [record] })
           }
           else {
             existing.holders.push(record)

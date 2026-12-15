@@ -8,6 +8,7 @@ import { resolveText } from '@/model'
 import { STATUS_BY_VALUE, STATUS_TABS, statusMetaText } from '@/modules/summary/statuses'
 import { arrowNeighbour } from '@/modules/tasks/composables/keyboard'
 import { Button } from '@/shared/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/ui/tooltip'
 import { interfaceLocale } from '../../composables/locale'
 import { neighborAfterRemoval } from '../../composables/neighbor'
 import { createRelationRemoval } from '../../composables/relation-delete'
@@ -25,6 +26,7 @@ import {
   showsDirection,
 } from '../../composables/relation-roles'
 import { useRelationsDeps } from '../../composables/relations-deps'
+import { TEXTS as PANEL_TEXTS } from './RelationsPanel.texts'
 
 /**
  * Вкладка «Связи» (дизайн §2.4.3) — порт
@@ -193,10 +195,14 @@ function setExplanationLineRef(relationId: string) {
   }
 }
 
-/** Поле правки пояснения — открыто не больше одного. */
+/** Поле правки пояснения — открыто не больше одного; ссылку ставит функция-ссылка в разметке. */
 const explanationInput = ref<HTMLInputElement | null>(null)
 
-// Открытие правки: каретка в конец прежнего текста (как у названия шага).
+/**
+ * Открытие правки: каретка в конец прежнего текста (как у названия шага).
+ * Поле живёт внутри `v-for`, поэтому строковая `ref` собрала бы массив
+ * (Vue 3.5) и `focus` бросил бы — ссылку ставит функция (`setExplanationInputRef`).
+ */
 watch(explanation.editingId, (id) => {
   if (id === null)
     return
@@ -214,6 +220,11 @@ watch(explanation.editingId, (id) => {
     input.setSelectionRange(end, end)
   })
 })
+
+/** Функция-ссылка поля правки: элемент при открытии правки, null при закрытии. */
+function setExplanationInputRef(element: unknown): void {
+  explanationInput.value = element as HTMLInputElement | null
+}
 
 /** Сохраняет правку пояснения (`Enter`, уход из поля); после закрытия фокус возвращается на строку пояснения. */
 async function commitExplanation(relationId: string): Promise<void> {
@@ -248,17 +259,30 @@ function cancelExplanation(relationId: string): void {
         <div
           class="flex items-center justify-end"
         >
-          <button
-            type="button"
-            class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
-            aria-label="На графе"
-            data-testid="relations-show-on-graph"
-            @click="nav.openLocalGraph(props.task.id)"
+          <TooltipProvider
+            :delay-duration="300"
           >
-            <PhGraph
-              :size="16"
-            />
-          </button>
+            <Tooltip>
+              <TooltipTrigger
+                as-child
+              >
+                <button
+                  type="button"
+                  class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
+                  :aria-label="resolveText(PANEL_TEXTS.showOnGraph, locale)"
+                  data-testid="relations-show-on-graph"
+                  @click="nav.openLocalGraph(props.task.id)"
+                >
+                  <PhGraph
+                    :size="16"
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {{ resolveText(PANEL_TEXTS.showOnGraph, locale) }}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
 
         <!-- Форма: цель, тип, роль-направление; ошибка — под формой. -->
@@ -513,7 +537,7 @@ function cancelExplanation(relationId: string): void {
                 v-if="explanation.editingId.value === row.relation.id"
               >
                 <input
-                  ref="explanationInput"
+                  :ref="setExplanationInputRef"
                   v-model="explanation.draft.value"
                   type="text"
                   :disabled="explanation.pending.value"

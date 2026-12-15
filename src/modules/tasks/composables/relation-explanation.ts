@@ -2,9 +2,9 @@ import type { Ref } from 'vue'
 import type { BilingualText, Locale, Task, TaskRelation } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { ref, watch } from 'vue'
-import { resolveText, ValidationError } from '@/model'
+import { resolveText } from '@/model'
 import { showToast } from '@/shared/ui/toast'
-import { relationErrorText } from './relation-form'
+import { explanationProblem, relationErrorText } from './relation-form'
 
 /**
  * Правка пояснения связи на месте (4.3, дизайн §2.4.4) — состояние без DOM,
@@ -101,8 +101,9 @@ export function createRelationExplanation(deps: {
       return true
     }
     catch (cause) {
-      if (cause instanceof ValidationError && cause.fields.explanation !== undefined) {
-        error.value = resolveText(cause.fields.explanation, locale)
+      const problem = explanationProblem(cause)
+      if (problem !== null) {
+        error.value = resolveText(problem, locale)
       }
       else {
         showToast(relationErrorText(cause, locale))

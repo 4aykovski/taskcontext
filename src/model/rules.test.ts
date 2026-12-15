@@ -250,4 +250,17 @@ describe('relationExplanationRule — пояснение связи до 200', (
     expect(relationExplanationRule(ru(LIMITS.relationExplanation))).toBeNull()
     expectRuleKey(relationExplanationRule(ru(LIMITS.relationExplanation + 1)), 'relation_explanation_max')
   })
+
+  it('скобки рвут разбор ссылки `[[…|пояснение]]` — нарушение символов (ADR 0010)', () => {
+    expectRuleKey(relationExplanationRule(']'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('['), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('см. [1]'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('[[внутри]]'), 'relation_explanation_characters')
+  })
+
+  it('переводы строк рвут потоковый список свойств — нарушение символов (ADR 0010)', () => {
+    expectRuleKey(relationExplanationRule('строка\nвторая'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('возврат\rкаретки'), 'relation_explanation_characters')
+    expectRuleKey(relationExplanationRule('конец\r\nстроки'), 'relation_explanation_characters')
+  })
 })
