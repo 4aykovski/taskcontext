@@ -47,10 +47,11 @@ TaskContext — личный трекер контекста работы: ка�
 - `src/shared/data/` — шлюз задач над небольшим интерфейсом хранилища: реализация Obsidian (`obsidian-storage.ts`), память для тестов (`memory-storage.ts`), индекс файлов с маркером, конверты ответов прежнего API.
 - `src/build/scope-styles.ts` — чистая функция `scopeStylesCss`, которой плагин `scopedStyles` в `vite.config.ts` изолирует CSS сборки; тесты рядом.
 - `manifest.json` — манифест плагина; `versions.json` — карта «версия плагина → минимальная версия Obsidian».
+- `CHANGELOG.md` — заметки о версиях на английском, формат Keep a Changelog; запись новой версии заводится в релизном PR.
 - `vite.config.ts` — сборка; внутри плагины `manifestPlugin` (копия манифеста) и `scopedStyles` (изоляция CSS).
 - `eslint.config.js` — конфиг antfu, правило цветовых литералов, правила атрибутов Vue.
 - `.github/workflows/ci.yml` — push в `main` и PR: install, lint, test, build.
-- `.github/workflows/release.yml` — тег `v*`: сборка и GitHub Release с тремя файлами из `dist/`.
+- `.github/workflows/release.yml` — тег `v*`: сборка и GitHub Release с тремя файлами из `dist/` и телом из `CHANGELOG.md`.
 - `docs/adr/` — архитектурные решения; `GLOSSARY.md` — язык домена.
 
 Алиас `@` → `src/` (vite и tsconfig).
@@ -81,6 +82,7 @@ TaskContext — личный трекер контекста работы: ка�
 - Без OpenSpec: эпик со спецификацией в теле → тикет с критериями приёмки → PR в `main`.
 - Тикет берут в работу, когда закрыты все его блокеры из поля «Blocked by».
 - Мелкие правки, не меняющие описанное поведение, идут без тикета, но тоже через PR в `main`.
+- Релиз: версия в `manifest.json`, `package.json`, `versions.json` и запись в `CHANGELOG.md` меняются одним PR — тест `src/release.test.ts` не даёт им разойтись; после мержа на коммит мержа ставится аннотированный тег `vX.Y.Z`, workflow публикует GitHub Release с телом из `CHANGELOG.md`. Тег — публичное действие, ставится с явного согласия владельца.
 
 ## Язык домена
 
@@ -136,3 +138,4 @@ TaskContext — личный трекер контекста работы: ка�
 
 - Внутренние документы — ADR, `AGENTS.md`, комментарии в коде — на русском.
 - `README.md` — английский, `README.ru.md` — русский; содержание совпадает.
+- `CHANGELOG.md` — английский, формат Keep a Changelog; запись версии — до тега, без даты.
