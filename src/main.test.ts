@@ -5,10 +5,22 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test'
 let dataJson: unknown
 /** Вкладки настроек, зарегистрированные плагином. */
 const settingTabs: unknown[] = []
+/** Ссылки на события, зарегистрированные через registerEvent плагина. */
+const eventRefs: unknown[] = []
 
-// Подменённый App: подсистемы Obsidian тесту не нужны — настоящий
-// плагин передаёт его только дальше, во вкладку настроек.
-const FAKE_APP = { vault: {} } as unknown as App
+// Подменённый App: vault и кэш метаданных пусты — в хранилище нет файлов,
+// шлюз строится с пустым индексом; поведение живого vault проверяет человек.
+const EVENT_REF = { fake: 'event-ref' }
+const FAKE_APP = {
+  vault: {
+    on: () => EVENT_REF,
+    getMarkdownFiles: () => [],
+    getAbstractFileByPath: () => null,
+  },
+  metadataCache: {
+    on: () => EVENT_REF,
+  },
+} as unknown as App
 const FAKE_MANIFEST: PluginManifest = {
   id: 'taskcontext',
   name: 'TaskContext',
@@ -51,9 +63,14 @@ mock.module('obsidian', () => ({
     addSettingTab(tab: unknown): void {
       settingTabs.push(tab)
     }
+
+    registerEvent(ref: unknown): void {
+      eventRefs.push(ref)
+    }
   },
   PluginSettingTab: class {},
   Setting: class {},
+  TFile: class {},
   normalizePath: fakeNormalizePath,
 }))
 
@@ -71,6 +88,7 @@ async function loadPlugin(): Promise<InstanceType<typeof TaskContextPlugin>> {
 beforeEach(() => {
   dataJson = null
   settingTabs.length = 0
+  eventRefs.length = 0
 })
 
 describe('TaskContextPlugin', () => {
@@ -92,6 +110,29 @@ describe('TaskContextPlugin', () => {
     await loadPlugin()
 
     expect(settingTabs).toHaveLength(1)
+  })
+
+  it('onload строит шлюз задач на хранилище Obsidian', async () => {
+    const plugin = await loadPlugin()
+
+    expect(plugin.gateway).not.toBeNull()
+    // Пустой vault — пустой ответ шлюза: провода дотянуты до хранилища.
+    expect(await plugin.gateway!.getTaskCounts()).toEqual({ active: 0, completed: 0, archived: 0 })
+  })
+
+  it('onload подписывает хранилище на события через registerEvent плагина', async () => {
+    await loadPlugin()
+
+    // Четыре события vault (create/modify/delete/rename) плюс changed и resolved кэша метаданных.
+    expect(eventRefs).toHaveLength(6)
+  })
+
+  it('onunload снимает шлюз и обнуляет доступ к нему', async () => {
+    const plugin = await loadPlugin()
+
+    plugin.onunload()
+
+    expect(plugin.gateway).toBeNull()
   })
 
   it('введённая папка нормализуется и сохраняется в data.json', async () => {

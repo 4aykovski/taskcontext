@@ -33,6 +33,8 @@ export default antfu({
   ignores: [
     'dist',
     'docs',
+    // Фикстуры src/file — дословные файлы задач, форматировать их нельзя.
+    'src/file/fixtures',
   ],
 }, {
   files: ['**/*.d.ts'],

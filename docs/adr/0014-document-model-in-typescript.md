@@ -12,7 +12,7 @@ status: accepted
 
 - Каталог модели держит типы документа — `Task`, `Step`, `PlanItem`, `Note`, `Link`, `Question`, `Relation`, карточку списка `TaskCard` с производными `current_step`, `steps_done`, `open_questions` — со статусами и типами связей. Имена полей модели остаются как в бывшем API (snake_case), чтобы модули интерфейса не менялись; ключи файла — по ADR 0009.
 - Правила полей переносятся в схемы проверки целиком: название 1–200, фокус до 2000, категория до 60, теги — до 20 уникальных по 40 знаков и по правилам тега Obsidian, дедлайн — валидная дата `YYYY-MM-DD`, шаг 1–300, описание шага до 10 000, пункт плана 1–500, заметка 1–5000, адрес ссылки только `http`/`https` и название до 200, вопрос 1–500, пояснение связи до 200. Длины считаются по символам, не по байтам. Библиотека схем выбирается по размеру бандла и без Node API.
-- Ошибки типизированы: `ValidationError` с картой `fields` «поле → текст», `ConflictError` с кодом, `NotFound`. Коды конфликтов — прежние: `task_not_active`, `task_not_completed`, `already_archived`, `task_not_archived`, `step_exists`, `step_already_completed`, `step_completed`, `step_not_completed`, `relation_exists`, `epic_cycle`; интерфейс ветвится по ним как раньше.
+- Ошибки типизированы: `ValidationError` с картой `fields` «поле → текст», `ConflictError` с кодом, `NotFoundError`. Коды конфликтов — прежние: `task_not_active`, `task_not_completed`, `task_already_archived`, `task_not_archived`, `open_step_exists`, `step_already_completed`, `next_step_completed`, `step_not_completed`, `relation_exists`, `epic_cycle`; интерфейс ветвится по ним как раньше.
 - Тексты ошибок — на двух языках, ключ — правило; интерфейс выбирает язык.
 
 ## Considered Options
