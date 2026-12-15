@@ -29,11 +29,14 @@ describe('fitTextareaHeight', () => {
     expect(fitTextareaHeight(42, 40)).toBe(null)
   })
 })
+
 describe('growTextarea', () => {
-  it('содержимое в минимум — один вызов: сброс высоты, явной не нужно', () => {
-    const { element, calls } = fakeTextarea(42, 42)
-    growTextarea(element)
-    expect(calls).toEqual([{ height: '' }])
+  it('содержимое в минимум и ниже — один вызов: сброс высоты, явной не нужно', () => {
+    for (const contentHeightPx of [42, 40]) {
+      const { element, calls } = fakeTextarea(42, contentHeightPx)
+      growTextarea(element)
+      expect(calls).toEqual([{ height: '' }])
+    }
   })
 
   it('содержимое выше минимума — сброс, затем высота содержимого', () => {
