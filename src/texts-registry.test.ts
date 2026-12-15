@@ -1,46 +1,18 @@
-import type { BilingualText } from '@/model'
+import type { BilingualText, Locale } from '@/model'
+import type { PluralForms } from '@/shared/lib/dates'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { FILE_PROBLEM_TEXTS } from '@/file/texts'
 import { CONFLICT_TEXTS, FIELD_RULE_TEXTS, NOT_FOUND_TEXTS } from '@/model/texts'
-import { TEXTS as BROKEN_TASKS_TEXTS } from '@/modules/summary/components/broken-tasks.texts'
-import { TEXTS as CARD_MENU_TEXTS } from '@/modules/summary/components/card-menu.texts'
-import { TEXTS as GRAPH_SWITCH_TEXTS } from '@/modules/summary/components/graph-switch.texts'
-import { TEXTS as NEW_TASK_MODAL_TEXTS } from '@/modules/summary/components/new-task/new-task-modal.texts'
-import { TEXTS as PROFILE_POPOVER_TEXTS } from '@/modules/summary/components/profile-popover.texts'
-import { TEXTS as SORT_SWITCH_TEXTS } from '@/modules/summary/components/sort-switch.texts'
-import { TEXTS as STATUS_TABS_TEXTS } from '@/modules/summary/components/status-tabs.texts'
-import { TEXTS as SUMMARY_FILTERS_TEXTS } from '@/modules/summary/components/summary-filters.texts'
-import { TEXTS as TASK_CARD_TEXTS } from '@/modules/summary/components/task-card.texts'
 import { FAILED_TEXTS, MENU_TEXTS, TRANSITIONS, UNDO_TEXTS } from '@/modules/summary/composables/card-transitions'
 import { TEXTS as OPEN_SUMMARY_NUMBER_TEXTS } from '@/modules/summary/composables/open-summary-number'
-import { TEXTS as SUMMARY_PAGE_TEXTS } from '@/modules/summary/pages/summary-page.texts'
 import { STATUS_BY_VALUE } from '@/modules/summary/statuses'
-import { TEXTS as BACK_LINK_TEXTS } from '@/modules/tasks/components/back-link.texts'
-import { TEXTS as CATEGORY_INPUT_TEXTS } from '@/modules/tasks/components/category-input.texts'
-import { TEXTS as CONTEXT_TABS_TEXTS } from '@/modules/tasks/components/context/context-tabs.texts'
-import { TEXTS as LINKS_PANEL_TEXTS } from '@/modules/tasks/components/context/links-panel.texts'
-import { TEXTS as NOTES_PANEL_TEXTS } from '@/modules/tasks/components/context/notes-panel.texts'
-import { TEXTS as PLAN_PANEL_TEXTS } from '@/modules/tasks/components/context/plan-panel.texts'
-import { TEXTS as QUESTIONS_PANEL_TEXTS } from '@/modules/tasks/components/context/questions-panel.texts'
-import { TEXTS as RELATIONS_PANEL_TEXTS } from '@/modules/tasks/components/context/RelationsPanel.texts'
-import { TEXTS as TASK_CONTEXT_PANEL_TEXTS } from '@/modules/tasks/components/context/task-context-panel.texts'
-import { TEXTS as DATE_INPUT_TEXTS } from '@/modules/tasks/components/date-input.texts'
-import { TEXTS as FOCUS_BLOCK_TEXTS } from '@/modules/tasks/components/focus-block.texts'
-import { TEXTS as JOURNAL_VIEW_TEXTS } from '@/modules/tasks/components/steps/journal-view.texts'
-import { TEXTS as NEXT_STEP_INPUT_TEXTS } from '@/modules/tasks/components/steps/next-step-input.texts'
-import { TEXTS as STEP_DESCRIPTION_TEXTS } from '@/modules/tasks/components/steps/step-description.texts'
-import { TEXTS as STEP_TITLE_TEXTS } from '@/modules/tasks/components/steps/step-title.texts'
-import { TEXTS as STEPS_SECTION_TEXTS } from '@/modules/tasks/components/steps/steps-section.texts'
-import { TEXTS as STEPS_VIEW_SWITCH_TEXTS } from '@/modules/tasks/components/steps/steps-view-switch.texts'
-import { TEXTS as TAG_INPUT_TEXTS } from '@/modules/tasks/components/tag-input.texts'
-import { TEXTS as TASK_ACTIONS_TEXTS } from '@/modules/tasks/components/task-actions.texts'
-import { TEXTS as TASK_DETAILS_FORM_TEXTS } from '@/modules/tasks/components/task-details-form.texts'
-import { TEXTS as TASK_FORM_FIELDS_TEXTS } from '@/modules/tasks/components/task-form-fields.texts'
-import { TEXTS as TASK_STATUS_PILL_TEXTS } from '@/modules/tasks/components/task-status-pill.texts'
 import { TEXTS as RELATION_DELETE_TEXTS } from '@/modules/tasks/composables/relation-delete'
 import { TEXTS as RELATION_EXPLANATION_TEXTS } from '@/modules/tasks/composables/relation-explanation'
 import { FALLBACK_TEXTS } from '@/modules/tasks/composables/relation-form'
-import { RELATION_TYPE_LABELS } from '@/modules/tasks/composables/relation-roles'
+import { DIRECTION_LABELS, MISSING_NEIGHBOUR_TEXTS, RELATION_TYPE_LABELS, ROLE_LABELS, ROLE_MARKS } from '@/modules/tasks/composables/relation-roles'
+import { DONE_FORMS } from '@/modules/tasks/composables/steps-counter'
 import { OPERATION_FAILED_MESSAGE } from '@/modules/tasks/composables/task-errors'
 import { FAILED_TEXTS as TASK_FAILED_TEXTS, TRANSITIONS as TASK_TRANSITIONS, UNDO_TEXTS as TASK_UNDO_TEXTS } from '@/modules/tasks/composables/task-transitions'
 import { TEXTS as STEP_DRAFT_TEXTS } from '@/modules/tasks/composables/use-step-draft'
@@ -54,11 +26,21 @@ import { TEXTS as SUMMARY_VIEW_TEXTS } from '@/views/summary-view.texts'
 /**
  * Тест-обход реестров текстов (ADR 0008, ADR 0014): каждая таблица
  * двуязычная, у каждого ключа есть `ru` и `en`, обе непустые и разные —
- * случайное совпадение или недоперевод падают здесь. Новая таблица
- * попадает в список импортов и в один из списков ниже; вычисляемые
- * подписи — функции с `Locale` — таблицами не считаются и проверяются
- * тестами своих поверхностей. Подписи команд (`COMMAND_NAMES`,
- * `navigation/commands.texts.ts`) обходятся здесь; сама таблица команд
+ * случайное совпадение или недоперевод падают здесь.
+ *
+ * Модули текстов (`*.texts.ts` где угодно под `src/`) обход сам находит
+ * по файлам и проверяет все их экспортированные таблицы: значения-объекты
+ * с `ru` и `en` (в том числе
+ * таблицы на один уровень вложенности, как `{ undo: …, failed: … }`);
+ * вычисляемые подписи — функции с `Locale` — таблицами не считаются и
+ * проверяются тестами своих поверхностей. Явный список остаётся только
+ * для держателей таблиц, чьи файлы не `*.texts.ts` (`model/texts.ts`,
+ * `file/texts.ts`, `statuses.ts`, `card-transitions.ts`,
+ * `open-summary-number.ts`, `relation-*.ts`, `task-transitions.ts`,
+ * `use-step-draft.ts`, `steps-counter.ts`, `task-errors.ts`,
+ * `calendar.ts`, `dates.ts`) — и для особых форм: таблиц «язык → строки»
+ * и отметок с `null`. Подписи команд (`COMMAND_NAMES`) — в `commands.texts.ts`,
+ * их обход покрывает та же прогулка; сама таблица команд
  * (`TASK_CONTEXT_COMMANDS` в `commands.ts`) — подписи вместе с правилами
  * «когда молчать», её модуль тянет Obsidian, и её обход остаётся в
  * `commands.test.ts`, где `obsidian` и так подменяется.
@@ -70,58 +52,40 @@ const TABLES: Array<[string, Record<string, BilingualText>]> = [
   ['model: CONFLICT_TEXTS', CONFLICT_TEXTS],
   ['model: NOT_FOUND_TEXTS', NOT_FOUND_TEXTS],
   ['file: FILE_PROBLEM_TEXTS', FILE_PROBLEM_TEXTS],
-  ['shell: ENTRY_POINT_TEXTS', ENTRY_POINT_TEXTS],
-  ['shell: вид сводки', SUMMARY_VIEW_TEXTS],
-  ['shell: настройки', SETTINGS_TEXTS],
-  ['navigation: имена команд', COMMAND_NAMES],
-  ['shared/ui: тост', TOAST_TEXTS],
-  ['summary: SortSwitch', SORT_SWITCH_TEXTS],
-  ['summary: GraphSwitch', GRAPH_SWITCH_TEXTS],
-  ['summary: StatusTabs', STATUS_TABS_TEXTS],
-  ['summary: CardMenu', CARD_MENU_TEXTS],
-  ['summary: SummaryFilters', SUMMARY_FILTERS_TEXTS],
-  ['summary: TaskCard', TASK_CARD_TEXTS],
-  ['summary: ProfilePopover', PROFILE_POPOVER_TEXTS],
-  ['summary: BrokenTasks', BROKEN_TASKS_TEXTS],
-  ['summary: NewTaskModal', NEW_TASK_MODAL_TEXTS],
-  ['summary: SummaryPage', SUMMARY_PAGE_TEXTS],
   ['summary: переходы по номеру', OPEN_SUMMARY_NUMBER_TEXTS],
+  ['summary: «Отменить» перехода', { undo: UNDO_TEXTS }],
+  ['summary: запасной текст перехода', { failed: FAILED_TEXTS }],
+  ['summary: меню «⋯»', MENU_TEXTS],
+  ['summary: тосты переходов', Object.fromEntries(Object.entries(TRANSITIONS).map(([kind, transition]) => [kind, transition.toast]))],
+  ['summary: STATUS_BY_VALUE — подписи', Object.fromEntries(Object.entries(STATUS_BY_VALUE).map(([value, status]) => [value, status.label]))],
   ['tasks: пояснение связи', RELATION_EXPLANATION_TEXTS],
-  ['tasks: вкладка «Связи»', RELATIONS_PANEL_TEXTS],
-  ['tasks: ссылка «К сводке»', BACK_LINK_TEXTS],
-  ['tasks: поле «Категория»', CATEGORY_INPUT_TEXTS],
-  ['tasks: поле «Дедлайн»', DATE_INPUT_TEXTS],
-  ['tasks: блок фокуса', FOCUS_BLOCK_TEXTS],
-  ['tasks: чип-инпут тегов', TAG_INPUT_TEXTS],
-  ['tasks: строка действий', TASK_ACTIONS_TEXTS],
-  ['tasks: статусная таблетка', TASK_STATUS_PILL_TEXTS],
-  ['tasks: поля форм задач', TASK_FORM_FIELDS_TEXTS],
-  ['tasks: форма деталей', TASK_DETAILS_FORM_TEXTS],
-  ['tasks: страница задачи', TASK_PAGE_TEXTS],
-  ['tasks: секция шагов', STEPS_SECTION_TEXTS],
-  ['tasks: вид «Журнал»', JOURNAL_VIEW_TEXTS],
-  ['tasks: пустая строка шага', NEXT_STEP_INPUT_TEXTS],
-  ['tasks: описание шага', STEP_DESCRIPTION_TEXTS],
-  ['tasks: название шага', STEP_TITLE_TEXTS],
-  ['tasks: переключатель вида шагов', STEPS_VIEW_SWITCH_TEXTS],
-  ['tasks: вкладки контекста', CONTEXT_TABS_TEXTS],
-  ['tasks: вкладка «План»', PLAN_PANEL_TEXTS],
-  ['tasks: вкладка «Заметки»', NOTES_PANEL_TEXTS],
-  ['tasks: вкладка «Ссылки»', LINKS_PANEL_TEXTS],
-  ['tasks: вкладка «Вопросы»', QUESTIONS_PANEL_TEXTS],
-  ['tasks: панель контекста', TASK_CONTEXT_PANEL_TEXTS],
+  ['tasks: удаление связи', RELATION_DELETE_TEXTS],
   ['tasks: форма связи — запасные тексты', FALLBACK_TEXTS],
   ['tasks: типы связи', RELATION_TYPE_LABELS],
-  ['tasks: удаление связи', RELATION_DELETE_TEXTS],
+  ['tasks: роли в карточке связи', ROLE_LABELS],
+  ['tasks: направления роли в форме', Object.fromEntries(Object.entries(DIRECTION_LABELS).flatMap(([type, sides]) => Object.entries(sides).map(([side, text]) => [`${type}.${side}`, text])))],
+  ['tasks: пропавший сосед', { missing_neighbour: MISSING_NEIGHBOUR_TEXTS }],
   ['tasks: переходы статуса страницы', Object.fromEntries(Object.entries(TASK_TRANSITIONS).map(([kind, transition]) => [kind, transition.toast]))],
   ['tasks: «Отменить» перехода', { undo: TASK_UNDO_TEXTS }],
   ['tasks: запасной текст перехода', { failed: TASK_FAILED_TEXTS }],
   ['tasks: черновик завершения', STEP_DRAFT_TEXTS],
   ['tasks: запасной текст операции', { failed: OPERATION_FAILED_MESSAGE }],
-  ['summary: «Отменить» перехода', { undo: UNDO_TEXTS }],
-  ['summary: запасной текст перехода', { failed: FAILED_TEXTS }],
-  ['summary: меню «⋯»', MENU_TEXTS],
-  ['summary: тосты переходов', Object.fromEntries(Object.entries(TRANSITIONS).map(([kind, transition]) => [kind, transition.toast]))],
+  ['dates: слова-метки', { today: TODAY, tomorrow: TOMORROW, yesterday: YESTERDAY, ago: AGO }],
+]
+
+/** Таблицы «язык → список строк»: подписи календаря и меток дат. */
+const LOCALIZED_STRING_TABLES: Array<[string, Record<Locale, readonly string[]>]> = [
+  ['calendar: дни недели', WEEKDAYS],
+  ['calendar: месяцы', CALENDAR_MONTHS],
+  ['dates: месяцы', DATES_MONTHS],
+]
+
+/** Таблицы «язык → формы множественного числа». */
+const PLURAL_FORM_TABLES: Array<[string, Record<Locale, PluralForms>]> = [
+  ['dates: формы минуты', MINUTE_FORMS],
+  ['dates: формы часа', HOUR_FORMS],
+  ['dates: формы дня', DAY_FORMS],
+  ['tasks: формы счётчика шагов', DONE_FORMS],
 ]
 
 /** Одна запись таблицы: оба языка есть, непустые и разные. */
@@ -135,6 +99,24 @@ function expectBilingual(name: string, text: BilingualText): void {
 }
 
 describe('реестры текстов — каждая таблица двуязычная', () => {
+  it('обход находит модули *.texts.ts под src/', () => {
+    expect(WALKED_MODULE_COUNT).toBeGreaterThan(30)
+    expect(WALKED_TABLES.length).toBeGreaterThan(30)
+  })
+
+  it('в обходе есть таблица команд COMMAND_NAMES', () => {
+    expect(WALKED_TABLES.some(([name]) => name.includes('commands.texts.ts'))).toBe(true)
+  })
+
+  for (const [name, table] of WALKED_TABLES) {
+    it(`обход: ${name}`, () => {
+      const keys = Object.keys(table)
+      expect(keys.length, `${name}: пустая таблица`).toBeGreaterThan(0)
+      for (const key of keys)
+        expectBilingual(`${name}.${key}`, table[key]!)
+    })
+  }
+
   for (const [name, table] of TABLES) {
     it(name, () => {
       const keys = Object.keys(table)
@@ -144,12 +126,48 @@ describe('реестры текстов — каждая таблица двуя
     })
   }
 
-  it('summary: STATUS_BY_VALUE — подписи, единственные числа и мета-подписи', () => {
+  it('tasks: отметки ролей — null там, где отметки нет', () => {
+    const entries = Object.entries(ROLE_MARKS)
+    expect(entries.length).toBeGreaterThan(0)
+    for (const [role, mark] of entries) {
+      if (mark === null)
+        continue
+      expectBilingual(`ROLE_MARKS.${role}`, mark)
+    }
+  })
+
+  it('summary: STATUS_BY_VALUE — единственные числа и мета-подписи', () => {
     for (const [value, status] of Object.entries(STATUS_BY_VALUE)) {
-      expectBilingual(`statuses.${value}.label`, status.label)
       expectBilingual(`statuses.${value}.single`, status.single)
       if (status.meta !== null)
         expectBilingual(`statuses.${value}.meta`, status.meta)
     }
   })
+
+  for (const [name, table] of LOCALIZED_STRING_TABLES) {
+    it(`${name} — обе локали с непустыми строками`, () => {
+      const locales = Object.keys(table) as Locale[]
+      expect(locales, `${name}: обе локали`).toEqual(expect.arrayContaining(['ru', 'en']))
+      for (const locale of locales) {
+        const labels = table[locale]!
+        expect(labels.length, `${name}.${locale}: пустой список`).toBeGreaterThan(0)
+        for (const label of labels)
+          expect(label.trim(), `${name}.${locale}: пустая строка`).not.toBe('')
+      }
+    })
+  }
+
+  for (const [name, table] of PLURAL_FORM_TABLES) {
+    it(`${name} — формы обеих локалей непустые`, () => {
+      const locales = Object.keys(table) as Locale[]
+      expect(locales, `${name}: обе локали`).toEqual(expect.arrayContaining(['ru', 'en']))
+      for (const locale of locales) {
+        const forms = table[locale]!
+        expect(forms.one.trim(), `${name}.${locale}.one`).not.toBe('')
+        expect(forms.many.trim(), `${name}.${locale}.many`).not.toBe('')
+        if (forms.few !== undefined)
+          expect(forms.few.trim(), `${name}.${locale}.few`).not.toBe('')
+      }
+    })
+  }
 })

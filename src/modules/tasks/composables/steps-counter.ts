@@ -3,7 +3,7 @@ import type { PluralForms } from '@/shared/lib/dates'
 import { plural } from '@/shared/lib/dates'
 
 /** Формы счётчика: у русского «1 выполнен», у остальных «выполнено» — правило трёх форм сведено к двум словам. */
-const DONE_FORMS: Record<Locale, PluralForms> = {
+export const DONE_FORMS: Record<Locale, PluralForms> = {
   ru: { one: 'выполнен', few: 'выполнено', many: 'выполнено' },
   en: { one: 'done', many: 'done' },
 }

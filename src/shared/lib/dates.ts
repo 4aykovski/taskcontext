@@ -9,7 +9,7 @@ import { resolveText } from '@/model'
  * явный параметр без умолчания: библиотека без Obsidian, `moment` и
  * глобального языка у неё нет.
  */
-const MONTHS: Record<Locale, readonly string[]> = {
+export const MONTHS: Record<Locale, readonly string[]> = {
   ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 }
@@ -22,24 +22,27 @@ export interface PluralForms {
   many: string
 }
 
-/** Слова «сегодня», «завтра», «вчера» и «назад»: общие для трёх поверхностей файла. */
-const TODAY: BilingualText = { ru: 'сегодня', en: 'today' }
-const TOMORROW: BilingualText = { ru: 'завтра', en: 'tomorrow' }
-const YESTERDAY: BilingualText = { ru: 'вчера', en: 'yesterday' }
-const AGO: BilingualText = { ru: 'назад', en: 'ago' }
+/**
+ * Слова «сегодня», «завтра», «вчера» и «назад»: общие для трёх поверхностей
+ * файла. Таблицы экспортированы ради теста-обхода реестров.
+ */
+export const TODAY: BilingualText = { ru: 'сегодня', en: 'today' }
+export const TOMORROW: BilingualText = { ru: 'завтра', en: 'tomorrow' }
+export const YESTERDAY: BilingualText = { ru: 'вчера', en: 'yesterday' }
+export const AGO: BilingualText = { ru: 'назад', en: 'ago' }
 
 /** Формы слов для множественных чисел — рядом с таблицей месяцев. */
-const MINUTE_FORMS: Record<Locale, PluralForms> = {
+export const MINUTE_FORMS: Record<Locale, PluralForms> = {
   ru: { one: 'минуту', few: 'минуты', many: 'минут' },
   en: { one: 'minute', many: 'minutes' },
 }
 
-const HOUR_FORMS: Record<Locale, PluralForms> = {
+export const HOUR_FORMS: Record<Locale, PluralForms> = {
   ru: { one: 'час', few: 'часа', many: 'часов' },
   en: { one: 'hour', many: 'hours' },
 }
 
-const DAY_FORMS: Record<Locale, PluralForms> = {
+export const DAY_FORMS: Record<Locale, PluralForms> = {
   ru: { one: 'день', few: 'дня', many: 'дней' },
   en: { one: 'day', many: 'days' },
 }

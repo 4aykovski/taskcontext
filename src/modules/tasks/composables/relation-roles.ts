@@ -38,7 +38,7 @@ export function showsDirection(type: Relation['type']): boolean {
 }
 
 /** Подписи роли-направления в форме: `currentIsSource` — «источник текущая задача». */
-const DIRECTION_LABELS: Record<'epic' | 'blocks', { source: BilingualText, target: BilingualText }> = {
+export const DIRECTION_LABELS: Record<'epic' | 'blocks', { source: BilingualText, target: BilingualText }> = {
   epic: {
     source: { ru: 'Эта задача — эпик', en: 'This task is the epic' },
     target: { ru: 'Выбранная — эпик', en: 'The chosen task is the epic' },
@@ -59,7 +59,8 @@ export function directionLabel(type: Relation['type'], currentIsSource: boolean,
   return resolveText(currentIsSource ? DIRECTION_LABELS.blocks.source : DIRECTION_LABELS.blocks.target, locale)
 }
 
-const ROLE_LABELS: Record<RelationRole, BilingualText> = {
+/** Подписи ролей в карточке связи — экспортированы ради теста-обхода реестров. */
+export const ROLE_LABELS: Record<RelationRole, BilingualText> = {
   epic: { ru: 'Эта задача — эпик для', en: 'This task is the epic of' },
   subtask: { ru: 'Входит в эпик', en: 'Belongs to the epic' },
   blocks: { ru: 'Блокирует', en: 'Blocks' },
@@ -67,7 +68,8 @@ const ROLE_LABELS: Record<RelationRole, BilingualText> = {
   relates: { ru: 'Связана с', en: 'Related to' },
 }
 
-const ROLE_MARKS: Record<RelationRole, BilingualText | null> = {
+/** Отметки ролей (null — отметки нет) — экспортированы ради теста-обхода реестров. */
+export const ROLE_MARKS: Record<RelationRole, BilingualText | null> = {
   epic: { ru: 'Эпик', en: 'Epic' },
   subtask: { ru: 'Подзадача', en: 'Subtask' },
   blocks: null,
@@ -142,7 +144,7 @@ export function isRelationMissing(relation: TaskRelation): boolean {
 }
 
 /** Название пропавшего соседа в карточке связи. */
-const MISSING_NEIGHBOUR_TEXTS: BilingualText = { ru: 'Задача удалена', en: 'Task deleted' }
+export const MISSING_NEIGHBOUR_TEXTS: BilingualText = { ru: 'Задача удалена', en: 'Task deleted' }
 
 /** Название соседа в карточке связи; у пропавшего — «задача удалена». */
 export function relationNeighbourTitle(relation: TaskRelation, locale: Locale): string {

@@ -2,7 +2,8 @@
 import { PhCaretRight } from '@phosphor-icons/vue'
 import { computed, ref, watch } from 'vue'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
-import { addAria, hideAria, showAria } from './step-chevron.texts'
+import { hideAria } from './step-chevron.texts'
+import { addAria, showAria } from './step-description.texts'
 
 const props = defineProps<{
   /** Раскрыто ли описание шага. */

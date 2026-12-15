@@ -14,8 +14,8 @@ export const WEEKDAYS: Record<Locale, readonly string[]> = {
   en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 }
 
-/** Полные названия месяцев для шапки календаря. */
-const MONTHS: Record<Locale, readonly string[]> = {
+/** Полные названия месяцев для шапки календаря — экспортированы ради теста-обхода реестров. */
+export const MONTHS: Record<Locale, readonly string[]> = {
   ru: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 }
