@@ -1,7 +1,8 @@
 import type { Ref } from 'vue'
-import type { Locale, Task } from '@/model'
+import type { BilingualText, Locale, Task } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { nextTick, readonly, ref, shallowRef } from 'vue'
+import { resolveText } from '@/model'
 import { withAdvancedSteps, withUndoAdvance } from '@/modules/tasks/composables/step-changes'
 import { flushTaskSaves } from '@/modules/tasks/composables/use-description-autosave'
 import { hideToast, showToast } from '@/shared/ui/toast'
@@ -79,14 +80,15 @@ export interface StepDraftFlow {
   dropIfNotCurrent: (task: Task | null) => void
 }
 
-/** Тост-объяснение отмены без названия (дизайн §3.3, тикет #24). */
-const UNNAMED_TOAST = 'Шаг не завершён — следующий шаг не назван'
-
-/** Тост успеха (действие «Отменить» в нём — тикет #25). */
-const COMMITTED_TOAST = 'Шаг завершён'
-
-/** Подпись действия тоста успеха (тикет #25). */
-const UNDO_LABEL = 'Отменить'
+/** Тексты тостов черновика — двуязычные, строку выбирает `resolveText` (ADR 0008). */
+export const TEXTS = {
+  /** Тост-объяснение отмены без названия (дизайн §3.3, тикет #24). */
+  unnamed: { ru: 'Шаг не завершён — следующий шаг не назван', en: 'Step not completed — the next step is not named' },
+  /** Тост успеха (действие «Отменить» в нём — тикет #25). */
+  committed: { ru: 'Шаг завершён', en: 'Step completed' },
+  /** Подпись действия тоста успеха (тикет #25). */
+  undo: { ru: 'Отменить', en: 'Undo' },
+} satisfies Record<string, BilingualText>
 
 /**
  * Исполняет «Отменить» из тоста успеха: смывает правки описания задачи,
@@ -207,8 +209,8 @@ export function createStepDraft(host: StepDraftHost): StepDraftFlow {
       // «Отменить» живёт 5 секунд (длительность тоста по умолчанию) и зовёт
       // undo с захваченными taskId/stepId — даже с другой страницы (тикет
       // #25, решения §2 п.16). Тост исполняет действие один раз.
-      showToast(COMMITTED_TOAST, {
-        label: UNDO_LABEL,
+      showToast(resolveText(TEXTS.committed, host.locale), {
+        label: resolveText(TEXTS.undo, host.locale),
         action: () => void undoAdvance(host, target.taskId, target.stepId),
       })
 
@@ -248,7 +250,7 @@ export function createStepDraft(host: StepDraftHost): StepDraftFlow {
 
     pending.value = null
 
-    showToast(UNNAMED_TOAST)
+    showToast(resolveText(TEXTS.unnamed, host.locale))
   }
 
   function escape(): void {

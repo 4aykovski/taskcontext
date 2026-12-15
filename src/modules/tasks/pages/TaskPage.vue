@@ -4,6 +4,7 @@ import type { TransitionKind } from '@/modules/tasks/composables/task-transition
 import type { TaskTab } from '@/modules/tasks/composables/use-task-tabs'
 import { PhWarningCircle } from '@phosphor-icons/vue'
 import { computed, inject, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { resolveText } from '@/model'
 import { BackLink, FocusBlock, StepsSection, TaskContextPanel, TaskDetailsForm, TaskTabs } from '@/modules/tasks/components'
 import { CONTEXT_TABS, contextPanelId, QUESTIONS_TAB_ID, RELATIONS_TAB_ID, taskTabId } from '@/modules/tasks/components/context/context-tabs'
 import { createFirstDocumentFocus } from '@/modules/tasks/composables/first-document-focus'
@@ -18,6 +19,7 @@ import { createStepDraft } from '@/modules/tasks/composables/use-step-draft'
 import { createTaskTabs, STEPS_TAB_ID } from '@/modules/tasks/composables/use-task-tabs'
 import Button from '@/shared/ui/button/Button.vue'
 import { WIDE_LAYOUT_KEY } from '@/views/wide-layout'
+import { TEXTS } from './task-page.texts'
 
 /**
  * Страница «Задача» (дизайн §2.4): ссылка «К сводке», блок фокуса,
@@ -29,6 +31,8 @@ import { WIDE_LAYOUT_KEY } from '@/views/wide-layout'
  * ответы операций поверх подписки. Адрес страницы — путь файла вида.
  */
 const host = useTaskPageHost()
+
+const locale = interfaceLocale()
 
 /** Широкая раскладка (≥1024px): вид меряет границу контейнерных запросов и provides её. */
 const wide = inject(WIDE_LAYOUT_KEY, ref(false))
@@ -52,18 +56,20 @@ const contextTabsWithCounts = computed<TaskTab[]>(() => {
   const relations = task.value ? relationCount(task.value) : 0
 
   return CONTEXT_TABS.map((tab) => {
+    const label = resolveText(tab.label, locale)
+
     if (tab.id === QUESTIONS_TAB_ID && open > 0)
-      return { id: tab.id, label: tab.label, count: open }
+      return { id: tab.id, label, count: open }
 
     if (tab.id === RELATIONS_TAB_ID && relations > 0)
-      return { id: tab.id, label: tab.label, count: relations }
+      return { id: tab.id, label, count: relations }
 
-    return { id: tab.id, label: tab.label }
+    return { id: tab.id, label }
   })
 })
 
 /** Вкладки узкой раскладки: шаги плюс контекстные. */
-const narrowTabs = computed<TaskTab[]>(() => [{ id: STEPS_TAB_ID, label: 'Шаги' }, ...contextTabsWithCounts.value])
+const narrowTabs = computed<TaskTab[]>(() => [{ id: STEPS_TAB_ID, label: resolveText(TEXTS.stepsTab, locale) }, ...contextTabsWithCounts.value])
 
 /** `aria-controls` вкладки узкой раскладки: шаги владеют своей панелью. */
 function narrowPanelId(id: string): string {
@@ -79,7 +85,7 @@ const notFound = computed(() => host.notFound.value)
 const broken = computed(() => host.broken.value)
 const loading = computed(() => host.loading.value)
 const loadError = computed(() => host.loadError.value)
-const errorTextShown = computed(() => (loadError.value === null ? '' : errorText(loadError.value, 'Не удалось загрузить задачу', interfaceLocale())))
+const errorTextShown = computed(() => (loadError.value === null ? '' : errorText(loadError.value, TEXTS.loadFailed, locale)))
 
 /**
  * Переходы статуса (§3.3): тост с «Отменить» привязан к задаче, для
@@ -247,7 +253,7 @@ function onNotFound() {
       <p
         class="mt-2 text-sm text-muted-foreground"
       >
-        Загружаем задачу…
+        {{ resolveText(TEXTS.loading, locale) }}
       </p>
     </div>
 
@@ -265,13 +271,12 @@ function onNotFound() {
       <h1
         class="text-base font-semibold"
       >
-        Структура нарушена
+        {{ resolveText(TEXTS.brokenTitle, locale) }}
       </h1>
       <p
         class="text-sm text-fg-2"
       >
-        Файл не читается по правилам формата. Задача открывается только для
-        чтения, исправить её можно руками в «Как markdown».
+        {{ resolveText(TEXTS.brokenHint, locale) }}
       </p>
       <ul
         class="flex max-w-full flex-col gap-1 text-left text-[13px] leading-[1.5] text-fg-2"
@@ -280,14 +285,14 @@ function onNotFound() {
           v-for="(problem, index) in broken.problems"
           :key="index"
         >
-          {{ problem.text[interfaceLocale()] }}
+          {{ problem.text[locale] }}
         </li>
       </ul>
       <Button
         variant="outline"
         @click="host.navigator.openMarkdown(host.leaf, host.filePath.value)"
       >
-        Как markdown
+        {{ resolveText(TEXTS.openMarkdown, locale) }}
       </Button>
     </section>
 
@@ -303,18 +308,18 @@ function onNotFound() {
       <h1
         class="text-base font-semibold"
       >
-        Задача не найдена
+        {{ resolveText(TEXTS.notFoundTitle, locale) }}
       </h1>
       <p
         class="text-sm text-fg-2"
       >
-        Возможно, файл был удалён или перестал быть задачей.
+        {{ resolveText(TEXTS.notFoundHint, locale) }}
       </p>
       <Button
         variant="outline"
         @click="host.navigator.openSummary()"
       >
-        К сводке
+        {{ resolveText(TEXTS.backToSummary, locale) }}
       </Button>
     </section>
 
@@ -336,7 +341,7 @@ function onNotFound() {
         <h1
           class="text-xl font-semibold"
         >
-          Не удалось загрузить задачу
+          {{ resolveText(TEXTS.loadFailedTitle, locale) }}
         </h1>
         <p
           class="text-sm text-muted-foreground"
@@ -347,7 +352,7 @@ function onNotFound() {
       <Button
         @click="host.reload()"
       >
-        Повторить
+        {{ resolveText(TEXTS.retry, locale) }}
       </Button>
     </section>
 
@@ -397,7 +402,7 @@ function onNotFound() {
             :tabs="narrowTabs"
             :model-value="activeTab"
             :controls="narrowPanelId"
-            label="Разделы задачи"
+            :label="resolveText(TEXTS.sectionsAria, locale)"
             @update:model-value="tabs.setActive"
           />
 

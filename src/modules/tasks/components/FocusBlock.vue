@@ -3,11 +3,17 @@ import type { Task } from '@/model'
 import type { TaskActionEvents } from '@/modules/tasks/composables/task-transitions'
 import { PhCalendarBlank, PhFolder, PhStack } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
+import { resolveText } from '@/model'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { isEpicTask } from '@/modules/tasks/composables/relation-roles'
 import { formatDate, isOverdue } from '@/shared/lib/dates'
+import { TEXTS } from './focus-block.texts'
 import TaskActions from './TaskActions.vue'
 import TaskStatusPill from './TaskStatusPill.vue'
+
+const props = defineProps<{ task: Task, busy?: boolean }>()
+
+const emit = defineEmits<TaskActionEvents>()
 
 /**
  * Блок «фокус» в режиме чтения (дизайн §2.4.1): самый тёмный элемент
@@ -15,9 +21,7 @@ import TaskStatusPill from './TaskStatusPill.vue'
  * название (h1), текст цели, нижняя строка со статусной таблеткой и
  * действиями. Правка деталей — #14, смены статусов — #15/#16.
  */
-const props = defineProps<{ task: Task, busy?: boolean }>()
-
-const emit = defineEmits<TaskActionEvents>()
+const locale = interfaceLocale()
 
 const titleElement = ref<HTMLHeadingElement | null>(null)
 
@@ -73,7 +77,7 @@ const epic = computed(() => isEpicTask(props.task))
             :size="13"
             class="text-primary"
           />
-          Эпик
+          {{ resolveText(TEXTS.epic, locale) }}
         </span>
         <span
           v-if="props.task.category"
@@ -115,7 +119,7 @@ const epic = computed(() => isEpicTask(props.task))
           <span
             aria-hidden="true"
           >·</span>
-          <span>просрочено</span>
+          <span>{{ resolveText(TEXTS.overdue, locale) }}</span>
         </template>
       </p>
     </div>

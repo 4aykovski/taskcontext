@@ -26,7 +26,7 @@ import {
   showsDirection,
 } from '../../composables/relation-roles'
 import { useRelationsDeps } from '../../composables/relations-deps'
-import { TEXTS as PANEL_TEXTS } from './RelationsPanel.texts'
+import { epicGraphAria, TEXTS as PANEL_TEXTS } from './RelationsPanel.texts'
 
 /**
  * Вкладка «Связи» (дизайн §2.4.3) — порт
@@ -83,18 +83,18 @@ function taskRef(): Ref<Task> {
 const relations = computed(() => props.task.relations)
 
 const relationViews = computed(() => relations.value.map((relation) => {
-  const view = describeRelation(relation, props.task.id)
+  const view = describeRelation(relation, props.task.id, locale)
   const other = relation.other
 
   return {
     relation,
     view,
-    title: relationNeighbourTitle(relation),
+    title: relationNeighbourTitle(relation, locale),
     jump: epicJumpTarget(relation, props.task.id),
     missing: isRelationMissing(relation),
     meta: other === null ? '' : [other.category, statusMetaText(other.status, locale)].filter(Boolean).join(' · '),
     dot: other === null ? 'bg-fg-3' : STATUS_BY_VALUE[other.status].dot,
-    ariaLabel: relationDeleteLabel(relation),
+    ariaLabel: relationDeleteLabel(relation, locale),
   }
 }))
 
@@ -299,7 +299,7 @@ function cancelExplanation(relationId: string): void {
                 for="relation-target"
                 class="mb-1.5 block text-[13px] font-medium text-fg-2"
               >
-                Связать с задачей
+                {{ resolveText(PANEL_TEXTS.formLabel, locale) }}
               </label>
 
               <select
@@ -311,7 +311,7 @@ function cancelExplanation(relationId: string): void {
                 <option
                   value=""
                 >
-                  Выберите задачу…
+                  {{ resolveText(PANEL_TEXTS.targetPlaceholder, locale) }}
                 </option>
 
                 <optgroup
@@ -335,7 +335,7 @@ function cancelExplanation(relationId: string): void {
                 id="relation-kind-label"
                 class="mb-1.5 block text-[13px] font-medium text-fg-2"
               >
-                Тип связи
+                {{ resolveText(PANEL_TEXTS.kindLabel, locale) }}
               </span>
 
               <div
@@ -364,7 +364,7 @@ function cancelExplanation(relationId: string): void {
                     v-else-if="kind === 'relates'"
                     :size="13"
                   />
-                  {{ label }}
+                  {{ resolveText(label, locale) }}
                 </button>
               </div>
             </div>
@@ -373,7 +373,9 @@ function cancelExplanation(relationId: string): void {
               v-if="showsDirection(form.type.value)"
               class="grid grid-cols-2 gap-1.5"
               role="radiogroup"
-              :aria-label="form.type.value === 'epic' ? 'Какая задача является эпиком' : 'Направление зависимости'"
+              :aria-label="form.type.value === 'epic'
+                ? resolveText(PANEL_TEXTS.epicDirectionAria, locale)
+                : resolveText(PANEL_TEXTS.dependencyDirectionAria, locale)"
               @keydown="onRoleKeydown"
             >
               <button
@@ -392,7 +394,7 @@ function cancelExplanation(relationId: string): void {
                   v-if="form.type.value === 'epic'"
                   :size="13"
                 />
-                {{ directionLabel(form.type.value, source) }}
+                {{ directionLabel(form.type.value, source, locale) }}
               </button>
             </div>
 
@@ -436,7 +438,7 @@ function cancelExplanation(relationId: string): void {
                 size="sm"
                 :disabled="!form.canAdd.value"
               >
-                Добавить связь
+                {{ resolveText(PANEL_TEXTS.add, locale) }}
               </Button>
             </div>
           </template>
@@ -445,7 +447,7 @@ function cancelExplanation(relationId: string): void {
             v-else
             class="py-1 text-sm leading-[1.6] text-fg-3"
           >
-            Других задач пока нет — создайте ещё одну, чтобы связать их.
+            {{ resolveText(PANEL_TEXTS.noTargets, locale) }}
           </p>
         </form>
 
@@ -454,8 +456,7 @@ function cancelExplanation(relationId: string): void {
           v-if="relations.length === 0"
           class="py-2 text-sm leading-[1.6] text-fg-3"
         >
-          Связей пока нет. Отметьте эпик, зависимость или смежную задачу — и
-          посмотрите структуру на графе.
+          {{ resolveText(PANEL_TEXTS.empty, locale) }}
         </p>
 
         <ul
@@ -483,11 +484,11 @@ function cancelExplanation(relationId: string): void {
                     :size="12"
                     class="text-primary"
                   />
-                  {{ relationTypeLabel(row.relation.type) }}
+                  {{ relationTypeLabel(row.relation.type, locale) }}
                 </span>
 
                 <span
-                  v-if="row.view.label !== relationTypeLabel(row.relation.type)"
+                  v-if="row.view.label !== relationTypeLabel(row.relation.type, locale)"
                   class="text-[11.5px] text-fg-3"
                 >
                   {{ row.view.label }}
@@ -592,7 +593,7 @@ function cancelExplanation(relationId: string): void {
                 v-if="row.jump !== null"
                 type="button"
                 class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-3 opacity-0 transition-[color,opacity] duration-150 hover:bg-surface-2 hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 max-md:size-11 max-md:opacity-100"
-                :aria-label="`Эпик «${row.title}» на графе`"
+                :aria-label="epicGraphAria(row.title, locale)"
                 :data-testid="`relations-epic-graph-${row.relation.id}`"
                 @click="nav.openLocalGraph(row.jump)"
               >

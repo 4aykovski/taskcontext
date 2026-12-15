@@ -46,7 +46,7 @@ describe('createRelationExplanation — правка на месте', () => {
     const gateway = await makeGateway()
     const { task, relation } = await relatedPair(gateway)
     const taskRef = ref(task)
-    const editor = createRelationExplanation({ task: taskRef, gateway })
+    const editor = createRelationExplanation({ task: taskRef, gateway, locale: 'ru' })
 
     editor.start(relation)
     expect(editor.editingId.value).toBe(relation.id)
@@ -66,7 +66,7 @@ describe('createRelationExplanation — правка на месте', () => {
   it('открытие подставляет прежнее пояснение', async () => {
     const gateway = await makeGateway()
     const { task, relation } = await relatedPair(gateway, 'прежнее')
-    const editor = createRelationExplanation({ task: ref(task), gateway })
+    const editor = createRelationExplanation({ task: ref(task), gateway, locale: 'ru' })
 
     editor.start(relation)
     expect(editor.draft.value).toBe('прежнее')
@@ -75,7 +75,7 @@ describe('createRelationExplanation — правка на месте', () => {
   it('Esc отменяет правку без запроса', async () => {
     const gateway = await makeGateway()
     const { task, relation } = await relatedPair(gateway, 'прежнее')
-    const editor = createRelationExplanation({ task: ref(task), gateway })
+    const editor = createRelationExplanation({ task: ref(task), gateway, locale: 'ru' })
 
     editor.start(relation)
     editor.draft.value = 'другое'
@@ -91,6 +91,7 @@ describe('createRelationExplanation — правка на месте', () => {
     let calls = 0
     const editor = createRelationExplanation({
       task: ref(task),
+      locale: 'ru',
       gateway: {
         updateRelation: async () => {
           calls += 1
@@ -108,6 +109,7 @@ describe('createRelationExplanation — правка на месте', () => {
     const bare = (await gateway.getTask(task.id)).relations[0]!
     const without = createRelationExplanation({
       task: ref(task),
+      locale: 'ru',
       gateway: {
         updateRelation: async () => {
           calls += 1
@@ -122,7 +124,7 @@ describe('createRelationExplanation — правка на месте', () => {
   it('стёртое до пустого сохраняется: алиас уходит, связь на месте', async () => {
     const gateway = await makeGateway()
     const { task, relation } = await relatedPair(gateway, 'прежнее')
-    const editor = createRelationExplanation({ task: ref(task), gateway })
+    const editor = createRelationExplanation({ task: ref(task), gateway, locale: 'ru' })
 
     editor.start(relation)
     editor.draft.value = ''
@@ -141,6 +143,7 @@ describe('createRelationExplanation — правка на месте', () => {
     let calls = 0
     const editor = createRelationExplanation({
       task: ref(task),
+      locale: 'ru',
       gateway: {
         updateRelation: async () => {
           calls += 1
@@ -165,6 +168,7 @@ describe('createRelationExplanation — правка на месте', () => {
     const { task, relation } = await relatedPair(gateway)
     const editor = createRelationExplanation({
       task: ref(task),
+      locale: 'ru',
       gateway: {
         updateRelation: async () => {
           throw new ValidationError({ explanation: FIELD_RULE_TEXTS.relation_explanation_max })
@@ -206,6 +210,7 @@ describe('createRelationExplanation — правка на месте', () => {
     const { task, relation } = await relatedPair(gateway)
     const editor = createRelationExplanation({
       task: ref(task),
+      locale: 'ru',
       gateway: {
         updateRelation: async () => {
           throw new NotFoundError(NOT_FOUND_TEXTS.relation_not_found.ru, NOT_FOUND_TEXTS.relation_not_found)
@@ -236,6 +241,7 @@ describe('createRelationExplanation — правка на месте', () => {
           calls += 1
         },
       },
+      locale: 'ru',
     })
 
     editor.start(relation)
@@ -257,6 +263,7 @@ describe('createRelationExplanation — правка на месте', () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>()
     const editor = createRelationExplanation({
       task: ref(task),
+      locale: 'ru',
       gateway: {
         updateRelation: async () => {
           await gate

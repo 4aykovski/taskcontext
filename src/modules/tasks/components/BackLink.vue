@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { PhArrowLeft } from '@phosphor-icons/vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
+import { TEXTS } from './back-link.texts'
+
+const emit = defineEmits<{
+  /** Переход к сводке: исполнение — у вызывающего экрана. */
+  open: []
+}>()
 
 /**
  * Ссылка «← К сводке» (дизайн §2.1): левый верхний угол внутренних
  * экранов. Переход ведёт навигатор плагина (`openSummary`), поэтому здесь
  * только кнопка-ссылка: адресов маршрутов у видов больше нет (ADR 0011).
  */
-const emit = defineEmits<{
-  /** Переход к сводке: исполнение — у вызывающего экрана. */
-  open: []
-}>()
+const locale = interfaceLocale()
 </script>
 
 <template>
@@ -21,6 +26,6 @@ const emit = defineEmits<{
     <PhArrowLeft
       :size="16"
     />
-    <slot>К сводке</slot>
+    <slot>{{ resolveText(TEXTS.label, locale) }}</slot>
   </button>
 </template>

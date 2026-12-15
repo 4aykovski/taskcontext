@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { PhCaretDown } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
-import { LIMITS } from '@/model'
+import { LIMITS, resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { filterSuggestions } from '@/modules/tasks/composables/suggestion-filter'
 import Input from '@/shared/ui/input/Input.vue'
+import { TEXTS } from './category-input.texts'
 import FormField from './FormField.vue'
+
+const props = defineProps<{
+  /** Id поля: цель подписи `<label for>` и `aria-controls` списка. */
+  id: string
+  /** Текст ошибки правила поля под полем. */
+  error?: string
+  /** Существующие категории — имена из фасетов. */
+  suggestions?: string[]
+}>()
 
 /**
  * Поле «Категория»: свободный текст с подсказками из существующих значений
@@ -14,14 +25,7 @@ import FormField from './FormField.vue'
  * `Esc` закрывает, свободный текст сохраняется как есть. Один контрол для
  * формы деталей и «Новой задачи» (дизайн §2.5: поля те же).
  */
-const props = defineProps<{
-  /** Id поля: цель подписи `<label for>` и `aria-controls` списка. */
-  id: string
-  /** Текст ошибки правила поля под полем. */
-  error?: string
-  /** Существующие категории — имена из фасетов. */
-  suggestions?: string[]
-}>()
+const locale = interfaceLocale()
 
 /** Категория как введена; очистка — пустая строка. */
 const category = defineModel<string>({ required: true })
@@ -126,7 +130,7 @@ function onFocusout(event: FocusEvent): void {
 <template>
   <FormField
     :id="props.id"
-    label="Категория"
+    :label="resolveText(TEXTS.label, locale)"
     :error="props.error"
   >
     <template
@@ -166,7 +170,7 @@ function onFocusout(event: FocusEvent): void {
           v-if="listOpen"
           :id="suggestionsId"
           role="listbox"
-          aria-label="Существующие категории"
+          :aria-label="resolveText(TEXTS.listAria, locale)"
           class="absolute inset-x-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border-strong bg-card p-1 shadow-[var(--shadow-lg)]"
         >
           <li

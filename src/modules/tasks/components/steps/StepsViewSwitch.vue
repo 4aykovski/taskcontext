@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { StepsView } from '@/modules/tasks/composables/use-step-view'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS } from '@/shared/ui/toggle-group/segment'
+import { TEXTS } from './steps-view-switch.texts'
 
 defineProps<{
   /** Выбранный вид секции шагов. */
@@ -12,10 +15,12 @@ const emit = defineEmits<{
   'update:modelValue': [value: StepsView]
 }>()
 
+const locale = interfaceLocale()
+
 /** Опции дизайна: «Журнал» — вид по умолчанию, «Цепочка» — нить шагов. */
 const options = [
-  { value: 'journal', label: 'Журнал' },
-  { value: 'chain', label: 'Цепочка' },
+  { value: 'journal', label: resolveText(TEXTS.journal, locale) },
+  { value: 'chain', label: resolveText(TEXTS.chain, locale) },
 ] as const
 </script>
 
@@ -30,7 +35,7 @@ const options = [
     type="single"
     :model-value="modelValue"
     :class="SEGMENT_TRACK_CLASS"
-    aria-label="Вид шагов"
+    :aria-label="resolveText(TEXTS.groupAria, locale)"
     data-testid="steps-view-switch"
     @update:model-value="value => value && emit('update:modelValue', value as StepsView)"
   >

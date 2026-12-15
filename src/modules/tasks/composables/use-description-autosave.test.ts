@@ -43,6 +43,7 @@ describe('createDescriptionAutosave', () => {
   function buildAutosave(fail?: (text: string) => unknown) {
     const autosave = createDescriptionAutosave({
       taskId: '01J2C3D4E5F6G7H8J9K0M1N2P3',
+      locale: 'ru',
       save: async (text) => {
         saves.push([text])
 
@@ -189,7 +190,7 @@ describe('createDescriptionAutosave', () => {
     clock.advance(DESCRIPTION_SAVE_DELAY_MS)
     await flushMicrotasks()
 
-    expect(useToast().toast.value?.message).toBe(OPERATION_FAILED_MESSAGE)
+    expect(useToast().toast.value?.message).toBe(OPERATION_FAILED_MESSAGE.ru)
 
     // Текст не потерян: правка уходит повторным flush.
     await autosave.flush()
@@ -216,6 +217,7 @@ describe('createDescriptionAutosave', () => {
 
     const autosave = createDescriptionAutosave({
       taskId: '01J2C3D4E5F6G7H8J9K0M1N2P3',
+      locale: 'ru',
       save: (text) => {
         saves.push([text])
 
@@ -256,6 +258,7 @@ describe('createDescriptionAutosave', () => {
 
     const autosave = createDescriptionAutosave({
       taskId: '01J2C3D4E5F6G7H8J9K0M1N2P3',
+      locale: 'ru',
       save: (text) => {
         calls += 1
 
@@ -303,6 +306,7 @@ describe('createDescriptionAutosave', () => {
 
     const autosave = createDescriptionAutosave({
       taskId: '01J2C3D4E5F6G7H8J9K0M1N2P3',
+      locale: 'ru',
       save: (text) => {
         saves.push([text])
 
@@ -353,6 +357,7 @@ describe('createDescriptionAutosave', () => {
 
     const autosave = createDescriptionAutosave({
       taskId: '01J2C3D4E5F6G7H8J9K0M1N2P3',
+      locale: 'ru',
       save: (text) => {
         saves.push([text])
 
@@ -390,6 +395,7 @@ describe('createDescriptionAutosave', () => {
 
     const autosave = createDescriptionAutosave({
       taskId: '01J2C3D4E5F6G7H8J9K0M1N2P3',
+      locale: 'ru',
       save: (text) => {
         saves.push([text])
 
@@ -421,7 +427,7 @@ describe('createDescriptionAutosave', () => {
 
     // Flush разрешился без rejection: неудачу объясняет тост, не промис.
     await expect(flushing).resolves.toBeUndefined()
-    expect(useToast().toast.value?.message).toBe(OPERATION_FAILED_MESSAGE)
+    expect(useToast().toast.value?.message).toBe(OPERATION_FAILED_MESSAGE.ru)
 
     // Обе правки закрыты: следующий flush ничего не шлёт.
     await autosave.flush()
@@ -448,6 +454,7 @@ describe('flushTaskSaves (реестр несохранённых правок �
 
     const autosave = createDescriptionAutosave({
       taskId: registryTask,
+      locale: 'ru',
       save: (text) => {
         order.push(`save:${text}`)
 
@@ -484,6 +491,7 @@ describe('flushTaskSaves (реестр несохранённых правок �
 
     const autosave = createDescriptionAutosave({
       taskId: registryTask,
+      locale: 'ru',
       save: (text) => {
         order.push(`save:${text}`)
 

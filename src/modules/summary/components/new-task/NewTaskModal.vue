@@ -70,7 +70,7 @@ async function create(): Promise<void> {
     else {
       // Ошибка записи (нарушенный файл, диск) — не карта полей: показываем
       // причину тостом, окно остаётся открытым.
-      showToast(errorText(cause, resolveText(TEXTS.failed, host.locale()), host.locale()))
+      showToast(errorText(cause, TEXTS.failed, host.locale()))
     }
   }
   finally {

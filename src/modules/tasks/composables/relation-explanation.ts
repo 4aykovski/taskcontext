@@ -42,13 +42,13 @@ export interface RelationExplanationEditor {
   cancel: () => void
 }
 
-/** Зависимости правки: документ задачи, шлюз и язык текстов (настройка 5.2, пока русский). */
+/** Зависимости правки: документ задачи, шлюз и язык текстов — язык Obsidian (ADR 0008). */
 export function createRelationExplanation(deps: {
   task: Ref<Task>
   gateway: Pick<TaskGateway, 'updateRelation'>
-  locale?: Locale
+  locale: Locale
 }): RelationExplanationEditor {
-  const locale = deps.locale ?? 'ru'
+  const { locale } = deps
   const editingId = ref<string | null>(null)
   const draft = ref('')
   const error = ref<string | null>(null)

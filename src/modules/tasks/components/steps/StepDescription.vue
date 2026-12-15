@@ -2,11 +2,13 @@
 import type { Step } from '@/model'
 import { PhCheck } from '@phosphor-icons/vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { resolveText } from '@/model'
 import { isSubmitShortcut } from '@/modules/tasks/composables/keyboard'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useTaskGateway } from '@/modules/tasks/composables/page-host'
 import { createDescriptionAutosave } from '@/modules/tasks/composables/use-description-autosave'
 import { growTextarea } from './fit-textarea-height'
+import { addAria, editorAria, showAria, TEXTS } from './step-description.texts'
 
 const props = defineProps<{
   /** Шаг, чьё описание показывается. */
@@ -28,6 +30,8 @@ const emit = defineEmits<{
   /** Конфликт — документ меняли в другом месте: секция перечитывает его молча. */
   conflict: []
 }>()
+
+const locale = interfaceLocale()
 
 /**
  * Описание шага (дизайн §2.4.2): свёрнутое — первая строка `--fg-3` с
@@ -56,8 +60,8 @@ const clamped = ref(false)
 
 const autosave = createDescriptionAutosave({
   taskId: props.taskId,
-  // Язык тостов ошибок — язык Obsidian (ADR 0008), не запасной «ру».
-  locale: interfaceLocale(),
+  // Язык тостов ошибок — язык Obsidian (ADR 0008).
+  locale,
   save: text => gateway.updateStep(props.taskId, props.step.id, { description: text }),
   onSaved: step => emit('saved', step),
   onConflict: () => emit('conflict'),
@@ -149,7 +153,7 @@ watch(() => [props.step.description, props.expanded], () => {
     class="block border-0 bg-transparent p-0 text-left text-sm leading-normal text-fg-3 transition-colors duration-100 hover:text-fg-2 focus-visible:outline-2 focus-visible:outline-ring max-md:-my-[11.5px] max-md:py-[11.5px]"
     :aria-expanded="false"
     :aria-controls="props.descriptionId"
-    :aria-label="props.step.description ? `Показать описание шага «${props.step.title}»` : `Добавить описание шага «${props.step.title}»`"
+    :aria-label="props.step.description ? showAria(props.step.title, locale) : addAria(props.step.title, locale)"
     @click="emit('toggle')"
   >
     <span
@@ -164,7 +168,7 @@ watch(() => [props.step.description, props.expanded], () => {
     <span
       v-else
     >
-      Добавить описание…
+      {{ resolveText(TEXTS.addDescription, locale) }}
     </span>
   </button>
 
@@ -181,8 +185,8 @@ watch(() => [props.step.description, props.expanded], () => {
       v-model="draft"
       rows="2"
       :maxlength="10000"
-      :aria-label="`Описание шага «${props.step.title}»`"
-      placeholder="Что сделали, что выяснили, что мешает"
+      :aria-label="editorAria(props.step.title, locale)"
+      :placeholder="resolveText(TEXTS.editorPlaceholder, locale)"
       class="w-full resize-none border-none bg-transparent p-0 text-sm leading-normal text-fg-2 placeholder:text-fg-3 focus:outline-none"
       @input="onInput"
       @keydown="onKeydown"
@@ -210,7 +214,7 @@ watch(() => [props.step.description, props.expanded], () => {
           aria-hidden="true"
         />
 
-        Сохранено
+        {{ resolveText(TEXTS.saved, locale) }}
       </span>
     </div>
   </div>

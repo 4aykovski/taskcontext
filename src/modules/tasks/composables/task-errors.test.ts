@@ -40,7 +40,8 @@ describe('ошибки модели для интерфейса страницы
     const fields = new ValidationError({ title: FIELD_RULE_TEXTS.title_required, deadline: FIELD_RULE_TEXTS.deadline_format })
     expect(errorText(fields, OPERATION_FAILED_MESSAGE, 'ru')).toBe(`${FIELD_RULE_TEXTS.title_required.ru}. ${FIELD_RULE_TEXTS.deadline_format.ru}`)
 
-    expect(errorText(new Error('ECONNREFUSED'), 'Не удалось выполнить действие', 'ru')).toBe('Не удалось выполнить действие')
+    expect(errorText(new Error('ECONNREFUSED'), OPERATION_FAILED_MESSAGE, 'ru')).toBe(OPERATION_FAILED_MESSAGE.ru)
+    expect(errorText(new Error('ECONNREFUSED'), OPERATION_FAILED_MESSAGE, 'en')).toBe(OPERATION_FAILED_MESSAGE.en)
   })
 })
 

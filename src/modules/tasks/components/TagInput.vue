@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { PhX } from '@phosphor-icons/vue'
 import { computed, ref } from 'vue'
-import { LIMITS } from '@/model'
+import { LIMITS, resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { filterSuggestions } from '@/modules/tasks/composables/suggestion-filter'
 import { tryAddTag } from '@/modules/tasks/composables/tags'
+import { removeTagAria, TEXTS } from './tag-input.texts'
 
 const props = defineProps<{
   /** Id поля ввода внутри чип-инпута: для подписи и `aria-describedby`. */
@@ -14,6 +16,8 @@ const props = defineProps<{
   /** Существующие теги — подсказки под полем. */
   suggestions?: string[]
 }>()
+
+const locale = interfaceLocale()
 
 /** Теги задачи: чипы с удалением и поле ввода нового тега. */
 const tags = defineModel<string[]>({ required: true })
@@ -89,7 +93,7 @@ function onKeydown(event: KeyboardEvent) {
         <button
           type="button"
           class="flex size-6 items-center justify-center rounded-full text-fg-3 transition-colors hover:text-fg max-md:-my-[9px] max-md:-mr-2 max-md:size-11"
-          :aria-label="`Удалить тег ${tag}`"
+          :aria-label="removeTagAria(tag, locale)"
           @click="tags = tags.filter((t) => t !== tag)"
         >
           <PhX
@@ -104,8 +108,8 @@ function onKeydown(event: KeyboardEvent) {
         autocomplete="off"
         spellcheck="false"
         :maxlength="LIMITS.tag"
-        placeholder="добавить тег"
-        aria-label="Новый тег"
+        :placeholder="resolveText(TEXTS.placeholder, locale)"
+        :aria-label="resolveText(TEXTS.newTagAria, locale)"
         class="h-7 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-fg-3"
         :aria-describedby="props.errorId"
         @keydown="onKeydown"
@@ -117,7 +121,7 @@ function onKeydown(event: KeyboardEvent) {
       v-if="availableSuggestions.length > 0"
       class="flex flex-wrap items-center gap-1"
       role="group"
-      aria-label="Существующие теги"
+      :aria-label="resolveText(TEXTS.suggestionsAria, locale)"
     >
       <button
         v-for="tag in availableSuggestions"

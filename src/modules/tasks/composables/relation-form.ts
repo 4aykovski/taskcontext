@@ -24,7 +24,7 @@ export interface RelationNavigator {
 }
 
 /** Запасные тексты формы: причина не объясняется типом ошибки — показывает запасной. */
-const FALLBACK_TEXTS: Record<'fields' | 'broken' | 'failed', BilingualText> = {
+export const FALLBACK_TEXTS: Record<'fields' | 'broken' | 'failed', BilingualText> = {
   fields: { ru: 'Проверьте форму связи', en: 'Check the relation form' },
   broken: { ru: 'Структура задачи нарушена — правьте файл как markdown', en: 'The task structure is broken — fix the file as markdown' },
   failed: { ru: 'Не удалось выполнить операцию', en: 'The operation failed' },
@@ -42,7 +42,7 @@ export function explanationProblem(cause: unknown): BilingualText | null {
 }
 
 /** Текст ошибки связи для показа: двуязычные тексты модели, иначе запасной. */
-export function relationErrorText(cause: unknown, locale: Locale = 'ru'): string {
+export function relationErrorText(cause: unknown, locale: Locale): string {
   if (cause instanceof ValidationError) {
     const field = cause.fields.target_id ?? cause.fields.type ?? Object.values(cause.fields)[0]
     return field === undefined ? resolveText(FALLBACK_TEXTS.fields, locale) : resolveText(field, locale)
@@ -96,14 +96,13 @@ export function relationRequestBody(form: Pick<RelationForm, 'targetId' | 'type'
   return body
 }
 
-/** Зависимости формы: документ задачи и шлюз. Язык текстов ошибок — настройка 5.2, пока русский. */
+/** Зависимости формы: документ задачи, шлюз и язык текстов — язык Obsidian (ADR 0008). */
 export function createRelationForm(deps: {
   task: Ref<Task>
   gateway: Pick<TaskGateway, 'createRelation'>
-  locale?: Locale
+  locale: Locale
 }): RelationForm {
-  const { task, gateway } = deps
-  const locale = deps.locale ?? 'ru'
+  const { task, gateway, locale } = deps
 
   const targetId = ref('')
   const type = ref<RelationType>('epic')

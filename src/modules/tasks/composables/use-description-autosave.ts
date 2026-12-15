@@ -59,7 +59,7 @@ export interface DescriptionAutosaveOptions {
   onConflict?: () => void
 
   /** Язык текстов ошибок — язык Obsidian на момент открытия страницы. */
-  locale?: Locale
+  locale: Locale
 
   /** Часы планирования; по умолчанию настоящие. */
   clock?: TimerClock
@@ -172,7 +172,7 @@ export function createDescriptionAutosave(options: DescriptionAutosaveOptions): 
 
         // Сеть недоступна (решения §2 п.8): тост с причиной, текст не
         // теряется — правка остаётся несохранённой до следующего flush.
-        showToast(errorText(cause, OPERATION_FAILED_MESSAGE, options.locale ?? 'ru'))
+        showToast(errorText(cause, OPERATION_FAILED_MESSAGE, options.locale))
       }
     })()
 

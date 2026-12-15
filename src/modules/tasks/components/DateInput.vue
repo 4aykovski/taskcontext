@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { PhCalendarBlank, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { resolveText } from '@/model'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import {
   addDays,
@@ -16,7 +17,15 @@ import {
   WEEKDAYS,
 } from '@/shared/lib/calendar'
 import { formatDate } from '@/shared/lib/dates'
+import { TEXTS } from './date-input.texts'
 import FormField from './FormField.vue'
+
+const props = defineProps<{
+  /** Id поля: цель подписи `<label for>`. */
+  id: string
+  /** Текст ошибки правила поля под полем. */
+  error?: string
+}>()
 
 /**
  * Поле «Дедлайн»: дата без времени (`YYYY-MM-DD` или пустая строка).
@@ -26,12 +35,7 @@ import FormField from './FormField.vue'
  * дням, `PageUp`/`PageDown` — месяцы, `Home`/`End` — границы недели,
  * `Enter` выбирает, `Esc` закрывает и возвращает фокус в поле.
  */
-const props = defineProps<{
-  /** Id поля: цель подписи `<label for>`. */
-  id: string
-  /** Текст ошибки правила поля под полем. */
-  error?: string
-}>()
+const locale = interfaceLocale()
 
 /** Дедлайн как дата API; очистка — пустая строка. */
 const deadline = defineModel<string>({ required: true })
@@ -49,9 +53,6 @@ const view = ref({ year: focusDate.value.getFullYear(), month: focusDate.value.g
 
 const selected = computed(() => (deadline.value ? parseISODate(deadline.value) : null))
 const days = computed(() => monthGrid(view.value.year, view.value.month))
-
-// Язык Obsidian: смена языка применяется перезапуском (ADR 0008).
-const locale = interfaceLocale()
 
 const title = computed(() => monthTitle(view.value.year, view.value.month, locale))
 const display = computed(() => (deadline.value ? formatDate(deadline.value, locale) : ''))
@@ -174,7 +175,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
 <template>
   <FormField
     :id="props.id"
-    label="Дедлайн"
+    :label="resolveText(TEXTS.label, locale)"
     :error="props.error"
   >
     <template
@@ -199,7 +200,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
         >
           <span
             :class="deadline ? '' : 'text-muted-foreground'"
-          >{{ deadline ? display : 'Выберите дату' }}</span>
+          >{{ deadline ? display : resolveText(TEXTS.placeholder, locale) }}</span>
           <PhCalendarBlank
             aria-hidden="true"
             class="size-4 shrink-0 text-fg-3"
@@ -212,7 +213,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
           ref="panel"
           class="absolute top-full right-0 z-40 mt-1 rounded-xl border border-border-strong bg-card p-2 shadow-[var(--shadow-lg)]"
           role="dialog"
-          aria-label="Выбор даты"
+          :aria-label="resolveText(TEXTS.dialogAria, locale)"
           @keydown.esc.prevent.stop="closeCalendar(true)"
         >
           <div
@@ -221,7 +222,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
             <button
               type="button"
               class="flex size-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
-              aria-label="Предыдущий месяц"
+              :aria-label="resolveText(TEXTS.prevMonth, locale)"
               @click="shiftMonth(-1)"
             >
               <PhCaretLeft
@@ -234,7 +235,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
             <button
               type="button"
               class="flex size-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
-              aria-label="Следующий месяц"
+              :aria-label="resolveText(TEXTS.nextMonth, locale)"
               @click="shiftMonth(1)"
             >
               <PhCaretRight
@@ -256,7 +257,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
           <div
             class="grid grid-cols-7 gap-0.5"
             role="group"
-            aria-label="Дни месяца"
+            :aria-label="resolveText(TEXTS.daysGroupAria, locale)"
             @keydown="onGridKeydown"
           >
             <button
@@ -293,14 +294,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
               class="min-h-8 rounded-md px-1.5 text-[13px] text-fg-3 transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11"
               @click="clear"
             >
-              Очистить
+              {{ resolveText(TEXTS.clear, locale) }}
             </button>
             <button
               type="button"
               class="min-h-8 rounded-md px-1.5 text-[13px] text-fg-3 transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11"
               @click="selectToday"
             >
-              Сегодня
+              {{ resolveText(TEXTS.today, locale) }}
             </button>
           </div>
         </div>

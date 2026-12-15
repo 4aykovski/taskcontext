@@ -1,5 +1,20 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
+import { editAria, TEXTS } from './step-title.texts'
+
+const props = defineProps<{
+  /** Название шага — текущий текст. */
+  title: string
+  /** Правка разрешена: открытый шаг у активной задачи. */
+  editable: boolean
+}>()
+
+const emit = defineEmits<{
+  /** Новое название после обрезки пробелов: секция переименовывает им шаг. */
+  commit: [title: string]
+}>()
 
 /**
  * Название шага с правкой прямо в тексте (дизайн §2.4.2, §3.5): название
@@ -14,17 +29,7 @@ import { nextTick, ref } from 'vue'
  * Ниже 768px тач-зона кнопки — 44px (дизайн §5.3): поля по вертикали
  * с компенсирующими полями, видимая высота текста не меняется.
  */
-const props = defineProps<{
-  /** Название шага — текущий текст. */
-  title: string
-  /** Правка разрешена: открытый шаг у активной задачи. */
-  editable: boolean
-}>()
-
-const emit = defineEmits<{
-  /** Новое название после обрезки пробелов: секция переименовывает им шаг. */
-  commit: [title: string]
-}>()
+const locale = interfaceLocale()
 
 const titleElement = ref<HTMLButtonElement | null>(null)
 
@@ -107,7 +112,7 @@ function cancel() {
       ref="titleElement"
       type="button"
       class="relative cursor-text border-0 bg-transparent p-0 text-left text-[17px] leading-snug font-semibold wrap-anywhere text-foreground hover:underline hover:decoration-dotted hover:decoration-border-ctrl hover:underline-offset-5 md:text-[18px] max-md:-my-[10.5px] max-md:py-[10.5px]"
-      :aria-label="`Изменить название шага: ${props.title}`"
+      :aria-label="editAria(props.title, locale)"
       @click="startEdit"
     >
       {{ props.title }}
@@ -126,7 +131,7 @@ function cancel() {
     v-model="draft"
     type="text"
     :maxlength="300"
-    aria-label="Название шага"
+    :aria-label="resolveText(TEXTS.titleAria, locale)"
     class="w-full border-none bg-transparent p-0 text-[17px] leading-snug font-semibold text-foreground focus:outline-none md:text-[18px]"
     @keydown.enter.prevent="commit"
     @keydown.esc.prevent="cancel"

@@ -60,23 +60,30 @@ describe('currentRole', () => {
 
 describe('roleLabel и roleMark', () => {
   it('называют роль и отметку эпика', () => {
-    expect(roleLabel('epic')).toBe('Эта задача — эпик для')
-    expect(roleLabel('subtask')).toBe('Входит в эпик')
-    expect(roleLabel('blocks')).toBe('Блокирует')
-    expect(roleLabel('depends')).toBe('Зависит от')
-    expect(roleLabel('relates')).toBe('Связана с')
+    expect(roleLabel('epic', 'ru')).toBe('Эта задача — эпик для')
+    expect(roleLabel('subtask', 'ru')).toBe('Входит в эпик')
+    expect(roleLabel('blocks', 'ru')).toBe('Блокирует')
+    expect(roleLabel('depends', 'ru')).toBe('Зависит от')
+    expect(roleLabel('relates', 'ru')).toBe('Связана с')
 
-    expect(roleMark('epic')).toBe('Эпик')
-    expect(roleMark('subtask')).toBe('Подзадача')
-    expect(roleMark('blocks')).toBeNull()
-    expect(roleMark('depends')).toBeNull()
-    expect(roleMark('relates')).toBeNull()
+    expect(roleMark('epic', 'ru')).toBe('Эпик')
+    expect(roleMark('subtask', 'ru')).toBe('Подзадача')
+    expect(roleMark('blocks', 'ru')).toBeNull()
+    expect(roleMark('depends', 'ru')).toBeNull()
+    expect(roleMark('relates', 'ru')).toBeNull()
+  })
+
+  it('английская локаль называет те же роли', () => {
+    expect(roleLabel('epic', 'en')).toBe('This task is the epic of')
+    expect(roleLabel('subtask', 'en')).toBe('Belongs to the epic')
+    expect(roleMark('subtask', 'en')).toBe('Subtask')
+    expect(roleMark('blocks', 'en')).toBeNull()
   })
 })
 
 describe('describeRelation', () => {
   it('выводит роль из сырого направления документа', () => {
-    const view = describeRelation(relationFixture(), CURRENT_ID)
+    const view = describeRelation(relationFixture(), CURRENT_ID, 'ru')
 
     expect(view.role).toBe('epic')
     expect(view.label).toBe('Эта задача — эпик для')
@@ -84,7 +91,7 @@ describe('describeRelation', () => {
   })
 
   it('на соседней странице то же направление читается как подзадача', () => {
-    const view = describeRelation(relationFixture(), OTHER_ID)
+    const view = describeRelation(relationFixture(), OTHER_ID, 'ru')
 
     expect(view.role).toBe('subtask')
     expect(view.label).toBe('Входит в эпик')
@@ -92,7 +99,7 @@ describe('describeRelation', () => {
   })
 
   it('зависимость от выбранной задачи', () => {
-    const view = describeRelation(relationFixture({ type: 'blocks', from_id: OTHER_ID, to_id: CURRENT_ID }), CURRENT_ID)
+    const view = describeRelation(relationFixture({ type: 'blocks', from_id: OTHER_ID, to_id: CURRENT_ID }), CURRENT_ID, 'ru')
 
     expect(view.role).toBe('depends')
     expect(view.label).toBe('Зависит от')
@@ -100,8 +107,8 @@ describe('describeRelation', () => {
   })
 
   it('связана с не зависит от направления', () => {
-    const forward = describeRelation(relationFixture({ type: 'relates', from_id: CURRENT_ID, to_id: OTHER_ID }), CURRENT_ID)
-    const backward = describeRelation(relationFixture({ type: 'relates', from_id: OTHER_ID, to_id: CURRENT_ID }), CURRENT_ID)
+    const forward = describeRelation(relationFixture({ type: 'relates', from_id: CURRENT_ID, to_id: OTHER_ID }), CURRENT_ID, 'ru')
+    const backward = describeRelation(relationFixture({ type: 'relates', from_id: OTHER_ID, to_id: CURRENT_ID }), CURRENT_ID, 'ru')
 
     expect(forward.role).toBe('relates')
     expect(backward.role).toBe('relates')
@@ -111,9 +118,12 @@ describe('describeRelation', () => {
 
 describe('relationTypeLabel, showsDirection и directionLabel', () => {
   it('называет тип связи так же, как форма', () => {
-    expect(relationTypeLabel('epic')).toBe('Эпик')
-    expect(relationTypeLabel('blocks')).toBe('Зависимость')
-    expect(relationTypeLabel('relates')).toBe('Связана с')
+    expect(relationTypeLabel('epic', 'ru')).toBe('Эпик')
+    expect(relationTypeLabel('blocks', 'ru')).toBe('Зависимость')
+    expect(relationTypeLabel('relates', 'ru')).toBe('Связана с')
+    expect(relationTypeLabel('epic', 'en')).toBe('Epic')
+    expect(relationTypeLabel('blocks', 'en')).toBe('Dependency')
+    expect(relationTypeLabel('relates', 'en')).toBe('Related to')
   })
 
   it('направление нужно эпику и зависимости, но не «связана с»', () => {
@@ -123,10 +133,12 @@ describe('relationTypeLabel, showsDirection и directionLabel', () => {
   })
 
   it('подписи ролей-направлений формы', () => {
-    expect(directionLabel('epic', true)).toBe('Эта задача — эпик')
-    expect(directionLabel('epic', false)).toBe('Выбранная — эпик')
-    expect(directionLabel('blocks', true)).toBe('Эта блокирует')
-    expect(directionLabel('blocks', false)).toBe('Зависит от выбранной')
+    expect(directionLabel('epic', true, 'ru')).toBe('Эта задача — эпик')
+    expect(directionLabel('epic', false, 'ru')).toBe('Выбранная — эпик')
+    expect(directionLabel('blocks', true, 'ru')).toBe('Эта блокирует')
+    expect(directionLabel('blocks', false, 'ru')).toBe('Зависит от выбранной')
+    expect(directionLabel('epic', true, 'en')).toBe('This task is the epic')
+    expect(directionLabel('blocks', false, 'en')).toBe('Depends on the chosen task')
   })
 })
 
@@ -160,17 +172,19 @@ describe('связь с пропавшим соседом', () => {
   it('карточка соседа null — показ «задача удалена»', () => {
     expect(isRelationMissing(missing)).toBe(true)
     expect(isRelationMissing(relationFixture())).toBe(false)
-    expect(relationNeighbourTitle(missing)).toBe('Задача удалена')
-    expect(relationNeighbourTitle(relationFixture())).toBe('Соседняя задача')
+    expect(relationNeighbourTitle(missing, 'ru')).toBe('Задача удалена')
+    expect(relationNeighbourTitle(relationFixture(), 'ru')).toBe('Соседняя задача')
+    expect(relationNeighbourTitle(missing, 'en')).toBe('Task deleted')
   })
 
   it('кнопка удаления без названия соседа', () => {
-    expect(relationDeleteLabel(missing)).toBe('Удалить связь')
-    expect(relationDeleteLabel(relationFixture())).toBe('Удалить связь с «Соседняя задача»')
+    expect(relationDeleteLabel(missing, 'ru')).toBe('Удалить связь')
+    expect(relationDeleteLabel(relationFixture(), 'ru')).toBe('Удалить связь с «Соседняя задача»')
+    expect(relationDeleteLabel(relationFixture(), 'en')).toBe('Delete relation with “Соседняя задача”')
   })
 
   it('роль читается и без карточки соседа', () => {
-    expect(describeRelation(missing, CURRENT_ID).label).toBe('Эта задача — эпик для')
+    expect(describeRelation(missing, CURRENT_ID, 'ru').label).toBe('Эта задача — эпик для')
   })
 })
 

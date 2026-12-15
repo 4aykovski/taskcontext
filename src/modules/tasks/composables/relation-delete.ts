@@ -1,6 +1,7 @@
-import type { Locale, Task, TaskRelation } from '@/model'
+import type { BilingualText, Locale, Task, TaskRelation } from '@/model'
 import type { TaskGateway } from '@/shared/data'
 import { ref } from 'vue'
+import { resolveText } from '@/model'
 import { showToast } from '@/shared/ui/toast'
 import { relationErrorText } from './relation-form'
 
@@ -11,12 +12,18 @@ import { relationErrorText } from './relation-form'
  * пояснение переносится как есть (4.3).
  */
 
-/** Зависимости удаления: шлюз и язык текстов ошибок (настройка 5.2, пока русский). */
+/** Тексты тоста удаления — двуязычные, строку выбирает `resolveText` (ADR 0008). */
+export const TEXTS = {
+  removed: { ru: 'Связь удалена', en: 'Relation deleted' },
+  undo: { ru: 'Отменить', en: 'Undo' },
+} satisfies Record<string, BilingualText>
+
+/** Зависимости удаления: шлюз и язык текстов — язык Obsidian (ADR 0008). */
 export function createRelationRemoval(deps: {
   gateway: Pick<TaskGateway, 'createRelation' | 'deleteRelation'>
-  locale?: Locale
+  locale: Locale
 }) {
-  const locale = deps.locale ?? 'ru'
+  const { gateway, locale } = deps
   const pending = ref(false)
   /** Пересоздание последней удалённой связи: завершается, когда операция дошла до конца — тестам и видам. */
   const undo = ref<Promise<void> | null>(null)
@@ -44,12 +51,12 @@ export function createRelationRemoval(deps: {
       await deps.gateway.deleteRelation(relation.id)
 
       const request = undoRequest(task, relation)
-      showToast('Связь удалена', request === null
+      showToast(resolveText(TEXTS.removed, locale), request === null
         ? undefined
         : {
-            label: 'Отменить',
+            label: resolveText(TEXTS.undo, locale),
             action: () => {
-              undo.value = deps.gateway.createRelation(task.id, request).then(() => {}, (cause) => {
+              undo.value = gateway.createRelation(task.id, request).then(() => {}, (cause) => {
                 showToast(relationErrorText(cause, locale))
               })
             },

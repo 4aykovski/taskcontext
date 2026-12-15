@@ -100,7 +100,7 @@ export function createCardTransitions(host: CardTransitionsHost): CardTransition
       // в другом месте).
       showToast(cause instanceof BrokenTaskError && cause.problems.length > 0
         ? resolveText(cause.problems[0]!.text, host.locale())
-        : errorText(cause, resolveText(FAILED_TEXTS, host.locale()), host.locale()))
+        : errorText(cause, FAILED_TEXTS, host.locale()))
       return false
     }
     finally {

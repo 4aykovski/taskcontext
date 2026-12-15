@@ -5,11 +5,18 @@ import type { TaskActionEvents } from '@/modules/tasks/composables/task-transiti
 import { PhArchive, PhArrowCounterClockwise, PhCheck, PhPencilSimple } from '@phosphor-icons/vue'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, ref } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { mainTransitionEvent } from '@/modules/tasks/composables/task-transitions'
 import { cn } from '@/shared/lib/utils'
 import { buttonVariants } from '@/shared/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/ui/tooltip'
 import { useTooltipHold } from '@/shared/ui/tooltip/use-tooltip-hold'
+import { TEXTS } from './task-actions.texts'
+
+const props = defineProps<{ task: Task, busy?: boolean }>()
+
+const emit = defineEmits<TaskActionEvents>()
 
 /**
  * Строка действий блока фокуса по статусу (дизайн §2.4.1): «Изменить
@@ -21,9 +28,7 @@ import { useTooltipHold } from '@/shared/ui/tooltip/use-tooltip-hold'
  * переход выполняется (`busy`), действия заблокированы, строка помечена
  * `aria-busy`.
  */
-const props = defineProps<{ task: Task, busy?: boolean }>()
-
-const emit = defineEmits<TaskActionEvents>()
+const locale = interfaceLocale()
 
 const editElement = ref<HTMLButtonElement | null>(null)
 
@@ -46,11 +51,11 @@ const iconButtonClass = computed(() => cn(buttonVariants({ variant: 'ghost' }), 
 
 const mainButtonClass = computed(() => cn(buttonVariants({ variant: 'outline' })))
 
-/** Вид и действие главного перехода по событию (дизайн §2.4.1). */
-const MAIN_ACTION: Record<'complete' | 'reopen' | 'unarchive', { icon: Component, label: string, run: () => void }> = {
-  complete: { icon: PhCheck, label: 'Завершить', run: () => emit('complete') },
-  reopen: { icon: PhArrowCounterClockwise, label: 'Вернуть в работу', run: () => emit('reopen') },
-  unarchive: { icon: PhArchive, label: 'Разархивировать', run: () => emit('unarchive') },
+/** Вид и действие главного перехода по событию (дизайн §2.4.1): подпись двуязычная, строку выбирает `resolveText`. */
+const MAIN_ACTION: Record<'complete' | 'reopen' | 'unarchive', { icon: Component, label: typeof TEXTS.complete, run: () => void }> = {
+  complete: { icon: PhCheck, label: TEXTS.complete, run: () => emit('complete') },
+  reopen: { icon: PhArrowCounterClockwise, label: TEXTS.reopen, run: () => emit('reopen') },
+  unarchive: { icon: PhArchive, label: TEXTS.unarchive, run: () => emit('unarchive') },
 }
 
 /** Главное действие смены статуса по статусу задачи. */
@@ -117,7 +122,7 @@ function onArchiveClick() {
             type="button"
             :class="iconButtonClass"
             :disabled="props.busy"
-            aria-label="Изменить детали"
+            :aria-label="resolveText(TEXTS.edit, locale)"
             @pointerdown="editHint.press"
             @pointerup="editHint.release"
             @pointercancel="editHint.release"
@@ -130,11 +135,11 @@ function onArchiveClick() {
             />
             <span
               class="max-md:hidden"
-            >Изменить детали</span>
+            >{{ resolveText(TEXTS.edit, locale) }}</span>
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          Изменить детали
+          {{ resolveText(TEXTS.edit, locale) }}
         </TooltipContent>
       </Tooltip>
 
@@ -151,7 +156,7 @@ function onArchiveClick() {
             type="button"
             :class="iconButtonClass"
             :disabled="props.busy"
-            aria-label="Архивировать"
+            :aria-label="resolveText(TEXTS.archive, locale)"
             @pointerdown="archiveHint.press"
             @pointerup="archiveHint.release"
             @pointercancel="archiveHint.release"
@@ -164,11 +169,11 @@ function onArchiveClick() {
             />
             <span
               class="max-md:hidden"
-            >Архивировать</span>
+            >{{ resolveText(TEXTS.archive, locale) }}</span>
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          Архивировать
+          {{ resolveText(TEXTS.archive, locale) }}
         </TooltipContent>
       </Tooltip>
 
@@ -186,7 +191,7 @@ function onArchiveClick() {
           :size="16"
           aria-hidden="true"
         />
-        {{ mainAction.label }}
+        {{ resolveText(mainAction.label, locale) }}
       </button>
     </div>
   </TooltipProvider>

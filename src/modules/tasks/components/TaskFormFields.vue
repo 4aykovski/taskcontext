@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TaskFormValues } from '@/modules/tasks/composables/create-request'
-import { LIMITS } from '@/model'
+import { LIMITS, resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { cn } from '@/shared/lib/utils'
 import Input from '@/shared/ui/input/Input.vue'
 import Textarea from '@/shared/ui/textarea/Textarea.vue'
@@ -8,6 +9,7 @@ import CategoryInput from './CategoryInput.vue'
 import DateInput from './DateInput.vue'
 import FormField from './FormField.vue'
 import TagInput from './TagInput.vue'
+import { TEXTS } from './task-form-fields.texts'
 
 const props = defineProps<{
   /** Тексты нарушенных правил полей по именам полей. */
@@ -31,6 +33,8 @@ const emit = defineEmits<{
  * задачи» и правки деталей; значения передаются объектом `v-model`,
  * ошибки правил — картой по именам полей, подсказки категории — списком.
  */
+const locale = interfaceLocale()
+
 const values = defineModel<TaskFormValues>({ required: true })
 
 /** Подложка полей из дизайна §1.3: фон --surface-2. */
@@ -40,7 +44,7 @@ const fieldClass = 'bg-surface-2 dark:bg-surface-2'
 <template>
   <FormField
     id="task-title"
-    label="Название"
+    :label="resolveText(TEXTS.title, locale)"
     required
     :error="props.errors?.title"
   >
@@ -64,7 +68,7 @@ const fieldClass = 'bg-surface-2 dark:bg-surface-2'
 
   <FormField
     id="task-focus"
-    label="Фокус (цель)"
+    :label="resolveText(TEXTS.focus, locale)"
     :error="props.errors?.focus"
   >
     <template
@@ -75,7 +79,7 @@ const fieldClass = 'bg-surface-2 dark:bg-surface-2'
         v-model="values.focus"
         :maxlength="LIMITS.focus"
         spellcheck="false"
-        placeholder="Чего хотите достичь и как поймёте, что готово"
+        :placeholder="resolveText(TEXTS.focusPlaceholder, locale)"
         :class="cn(fieldClass, 'min-h-24')"
         :aria-invalid="invalid || undefined"
         :aria-describedby="describedBy"
@@ -105,7 +109,7 @@ const fieldClass = 'bg-surface-2 dark:bg-surface-2'
 
   <FormField
     id="task-tags"
-    label="Теги"
+    :label="resolveText(TEXTS.tags, locale)"
     :error="props.errors?.tags"
   >
     <template

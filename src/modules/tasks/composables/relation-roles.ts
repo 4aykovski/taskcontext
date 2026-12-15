@@ -1,4 +1,5 @@
-import type { Relation, Task, TaskRelation } from '@/model'
+import type { BilingualText, Locale, Relation, Task, TaskRelation } from '@/model'
+import { resolveText } from '@/model'
 
 /**
  * Направление и роль связи (дизайн §2.4.3, §7.1) — порт
@@ -19,16 +20,16 @@ export interface RelationView {
   mark: string | null
 }
 
-/** Подписи типов связи в форме. */
-export const RELATION_TYPE_LABELS: Record<Relation['type'], string> = {
-  epic: 'Эпик',
-  blocks: 'Зависимость',
-  relates: 'Связана с',
+/** Подписи типов связи в форме — двуязычные, строку выбирает `resolveText` (ADR 0008). */
+export const RELATION_TYPE_LABELS: Record<Relation['type'], BilingualText> = {
+  epic: { ru: 'Эпик', en: 'Epic' },
+  blocks: { ru: 'Зависимость', en: 'Dependency' },
+  relates: { ru: 'Связана с', en: 'Related to' },
 }
 
 /** Тип связи называется одинаково в форме и на карточке. */
-export function relationTypeLabel(type: Relation['type']): string {
-  return RELATION_TYPE_LABELS[type]
+export function relationTypeLabel(type: Relation['type'], locale: Locale): string {
+  return resolveText(RELATION_TYPE_LABELS[type], locale)
 }
 
 /** Выбор роли-направления нужен эпику и зависимости, «связана с» — нет. */
@@ -36,27 +37,39 @@ export function showsDirection(type: Relation['type']): boolean {
   return type !== 'relates'
 }
 
+/** Подписи роли-направления в форме: `currentIsSource` — «источник текущая задача». */
+const DIRECTION_LABELS: Record<'epic' | 'blocks', { source: BilingualText, target: BilingualText }> = {
+  epic: {
+    source: { ru: 'Эта задача — эпик', en: 'This task is the epic' },
+    target: { ru: 'Выбранная — эпик', en: 'The chosen task is the epic' },
+  },
+  blocks: {
+    source: { ru: 'Эта блокирует', en: 'This task blocks' },
+    target: { ru: 'Зависит от выбранной', en: 'Depends on the chosen task' },
+  },
+}
+
 /**
- * Подпись кнопки роли-направления в форме: `currentIsSource` — «источник
- * текущая задача». Для «связана с» направления нет, функция не зовётся.
+ * Подпись кнопки роли-направления в форме. Для «связана с» направления
+ * нет, функция не зовётся.
  */
-export function directionLabel(type: Relation['type'], currentIsSource: boolean): string {
+export function directionLabel(type: Relation['type'], currentIsSource: boolean, locale: Locale): string {
   if (type === 'epic')
-    return currentIsSource ? 'Эта задача — эпик' : 'Выбранная — эпик'
-  return currentIsSource ? 'Эта блокирует' : 'Зависит от выбранной'
+    return resolveText(currentIsSource ? DIRECTION_LABELS.epic.source : DIRECTION_LABELS.epic.target, locale)
+  return resolveText(currentIsSource ? DIRECTION_LABELS.blocks.source : DIRECTION_LABELS.blocks.target, locale)
 }
 
-const ROLE_LABELS: Record<RelationRole, string> = {
-  epic: 'Эта задача — эпик для',
-  subtask: 'Входит в эпик',
-  blocks: 'Блокирует',
-  depends: 'Зависит от',
-  relates: 'Связана с',
+const ROLE_LABELS: Record<RelationRole, BilingualText> = {
+  epic: { ru: 'Эта задача — эпик для', en: 'This task is the epic of' },
+  subtask: { ru: 'Входит в эпик', en: 'Belongs to the epic' },
+  blocks: { ru: 'Блокирует', en: 'Blocks' },
+  depends: { ru: 'Зависит от', en: 'Depends on' },
+  relates: { ru: 'Связана с', en: 'Related to' },
 }
 
-const ROLE_MARKS: Record<RelationRole, string | null> = {
-  epic: 'Эпик',
-  subtask: 'Подзадача',
+const ROLE_MARKS: Record<RelationRole, BilingualText | null> = {
+  epic: { ru: 'Эпик', en: 'Epic' },
+  subtask: { ru: 'Подзадача', en: 'Subtask' },
   blocks: null,
   depends: null,
   relates: null,
@@ -77,20 +90,21 @@ export function currentRole(type: Relation['type'], currentIsSource: boolean): R
 }
 
 /** Подпись роли в карточке связи. */
-export function roleLabel(role: RelationRole): string {
-  return ROLE_LABELS[role]
+export function roleLabel(role: RelationRole, locale: Locale): string {
+  return resolveText(ROLE_LABELS[role], locale)
 }
 
 /** Отметка эпика: «Эпик» или «Подзадача», у остальных ролей — null. */
-export function roleMark(role: RelationRole): string | null {
-  return ROLE_MARKS[role]
+export function roleMark(role: RelationRole, locale: Locale): string | null {
+  const mark = ROLE_MARKS[role]
+  return mark === null ? null : resolveText(mark, locale)
 }
 
 /** Роль, подпись и отметка связи для текущей задачи. */
-export function describeRelation(relation: TaskRelation, currentID: string): RelationView {
+export function describeRelation(relation: TaskRelation, currentID: string, locale: Locale): RelationView {
   const role = currentRole(relation.type, relation.from_id === currentID)
 
-  return { role, label: roleLabel(role), mark: roleMark(role) }
+  return { role, label: roleLabel(role, locale), mark: roleMark(role, locale) }
 }
 
 /** Число связей задачи с обеих сторон — счётчик вкладки. */
@@ -127,12 +141,17 @@ export function isRelationMissing(relation: TaskRelation): boolean {
   return relation.other === null
 }
 
+/** Название пропавшего соседа в карточке связи. */
+const MISSING_NEIGHBOUR_TEXTS: BilingualText = { ru: 'Задача удалена', en: 'Task deleted' }
+
 /** Название соседа в карточке связи; у пропавшего — «задача удалена». */
-export function relationNeighbourTitle(relation: TaskRelation): string {
-  return relation.other?.title ?? 'Задача удалена'
+export function relationNeighbourTitle(relation: TaskRelation, locale: Locale): string {
+  return relation.other?.title ?? resolveText(MISSING_NEIGHBOUR_TEXTS, locale)
 }
 
 /** Подпись кнопки удаления связи; у пропавшего соседа — без названия. */
-export function relationDeleteLabel(relation: TaskRelation): string {
-  return relation.other === null ? 'Удалить связь' : `Удалить связь с «${relation.other.title}»`
+export function relationDeleteLabel(relation: TaskRelation, locale: Locale): string {
+  return relation.other === null
+    ? resolveText({ ru: 'Удалить связь', en: 'Delete relation' }, locale)
+    : resolveText({ ru: `Удалить связь с «${relation.other.title}»`, en: `Delete relation with “${relation.other.title}”` }, locale)
 }

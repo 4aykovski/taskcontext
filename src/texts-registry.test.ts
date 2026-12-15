@@ -15,8 +15,36 @@ import { FAILED_TEXTS, MENU_TEXTS, TRANSITIONS, UNDO_TEXTS } from '@/modules/sum
 import { TEXTS as OPEN_SUMMARY_NUMBER_TEXTS } from '@/modules/summary/composables/open-summary-number'
 import { TEXTS as SUMMARY_PAGE_TEXTS } from '@/modules/summary/pages/summary-page.texts'
 import { STATUS_BY_VALUE } from '@/modules/summary/statuses'
+import { TEXTS as BACK_LINK_TEXTS } from '@/modules/tasks/components/back-link.texts'
+import { TEXTS as CATEGORY_INPUT_TEXTS } from '@/modules/tasks/components/category-input.texts'
+import { TEXTS as CONTEXT_TABS_TEXTS } from '@/modules/tasks/components/context/context-tabs.texts'
+import { TEXTS as LINKS_PANEL_TEXTS } from '@/modules/tasks/components/context/links-panel.texts'
+import { TEXTS as NOTES_PANEL_TEXTS } from '@/modules/tasks/components/context/notes-panel.texts'
+import { TEXTS as PLAN_PANEL_TEXTS } from '@/modules/tasks/components/context/plan-panel.texts'
+import { TEXTS as QUESTIONS_PANEL_TEXTS } from '@/modules/tasks/components/context/questions-panel.texts'
 import { TEXTS as RELATIONS_PANEL_TEXTS } from '@/modules/tasks/components/context/RelationsPanel.texts'
+import { TEXTS as TASK_CONTEXT_PANEL_TEXTS } from '@/modules/tasks/components/context/task-context-panel.texts'
+import { TEXTS as DATE_INPUT_TEXTS } from '@/modules/tasks/components/date-input.texts'
+import { TEXTS as FOCUS_BLOCK_TEXTS } from '@/modules/tasks/components/focus-block.texts'
+import { TEXTS as JOURNAL_VIEW_TEXTS } from '@/modules/tasks/components/steps/journal-view.texts'
+import { TEXTS as NEXT_STEP_INPUT_TEXTS } from '@/modules/tasks/components/steps/next-step-input.texts'
+import { TEXTS as STEP_DESCRIPTION_TEXTS } from '@/modules/tasks/components/steps/step-description.texts'
+import { TEXTS as STEP_TITLE_TEXTS } from '@/modules/tasks/components/steps/step-title.texts'
+import { TEXTS as STEPS_SECTION_TEXTS } from '@/modules/tasks/components/steps/steps-section.texts'
+import { TEXTS as STEPS_VIEW_SWITCH_TEXTS } from '@/modules/tasks/components/steps/steps-view-switch.texts'
+import { TEXTS as TAG_INPUT_TEXTS } from '@/modules/tasks/components/tag-input.texts'
+import { TEXTS as TASK_ACTIONS_TEXTS } from '@/modules/tasks/components/task-actions.texts'
+import { TEXTS as TASK_DETAILS_FORM_TEXTS } from '@/modules/tasks/components/task-details-form.texts'
+import { TEXTS as TASK_FORM_FIELDS_TEXTS } from '@/modules/tasks/components/task-form-fields.texts'
+import { TEXTS as TASK_STATUS_PILL_TEXTS } from '@/modules/tasks/components/task-status-pill.texts'
+import { TEXTS as RELATION_DELETE_TEXTS } from '@/modules/tasks/composables/relation-delete'
 import { TEXTS as RELATION_EXPLANATION_TEXTS } from '@/modules/tasks/composables/relation-explanation'
+import { FALLBACK_TEXTS } from '@/modules/tasks/composables/relation-form'
+import { RELATION_TYPE_LABELS } from '@/modules/tasks/composables/relation-roles'
+import { OPERATION_FAILED_MESSAGE } from '@/modules/tasks/composables/task-errors'
+import { FAILED_TEXTS as TASK_FAILED_TEXTS, TRANSITIONS as TASK_TRANSITIONS, UNDO_TEXTS as TASK_UNDO_TEXTS } from '@/modules/tasks/composables/task-transitions'
+import { TEXTS as STEP_DRAFT_TEXTS } from '@/modules/tasks/composables/use-step-draft'
+import { TEXTS as TASK_PAGE_TEXTS } from '@/modules/tasks/pages/task-page.texts'
 import { COMMAND_NAMES } from '@/navigation/commands.texts'
 import { ENTRY_POINT_TEXTS } from '@/navigation/entry-point-texts'
 import { TEXTS as SETTINGS_TEXTS } from '@/settings-tab.texts'
@@ -60,6 +88,36 @@ const TABLES: Array<[string, Record<string, BilingualText>]> = [
   ['summary: переходы по номеру', OPEN_SUMMARY_NUMBER_TEXTS],
   ['tasks: пояснение связи', RELATION_EXPLANATION_TEXTS],
   ['tasks: вкладка «Связи»', RELATIONS_PANEL_TEXTS],
+  ['tasks: ссылка «К сводке»', BACK_LINK_TEXTS],
+  ['tasks: поле «Категория»', CATEGORY_INPUT_TEXTS],
+  ['tasks: поле «Дедлайн»', DATE_INPUT_TEXTS],
+  ['tasks: блок фокуса', FOCUS_BLOCK_TEXTS],
+  ['tasks: чип-инпут тегов', TAG_INPUT_TEXTS],
+  ['tasks: строка действий', TASK_ACTIONS_TEXTS],
+  ['tasks: статусная таблетка', TASK_STATUS_PILL_TEXTS],
+  ['tasks: поля форм задач', TASK_FORM_FIELDS_TEXTS],
+  ['tasks: форма деталей', TASK_DETAILS_FORM_TEXTS],
+  ['tasks: страница задачи', TASK_PAGE_TEXTS],
+  ['tasks: секция шагов', STEPS_SECTION_TEXTS],
+  ['tasks: вид «Журнал»', JOURNAL_VIEW_TEXTS],
+  ['tasks: пустая строка шага', NEXT_STEP_INPUT_TEXTS],
+  ['tasks: описание шага', STEP_DESCRIPTION_TEXTS],
+  ['tasks: название шага', STEP_TITLE_TEXTS],
+  ['tasks: переключатель вида шагов', STEPS_VIEW_SWITCH_TEXTS],
+  ['tasks: вкладки контекста', CONTEXT_TABS_TEXTS],
+  ['tasks: вкладка «План»', PLAN_PANEL_TEXTS],
+  ['tasks: вкладка «Заметки»', NOTES_PANEL_TEXTS],
+  ['tasks: вкладка «Ссылки»', LINKS_PANEL_TEXTS],
+  ['tasks: вкладка «Вопросы»', QUESTIONS_PANEL_TEXTS],
+  ['tasks: панель контекста', TASK_CONTEXT_PANEL_TEXTS],
+  ['tasks: форма связи — запасные тексты', FALLBACK_TEXTS],
+  ['tasks: типы связи', RELATION_TYPE_LABELS],
+  ['tasks: удаление связи', RELATION_DELETE_TEXTS],
+  ['tasks: переходы статуса страницы', Object.fromEntries(Object.entries(TASK_TRANSITIONS).map(([kind, transition]) => [kind, transition.toast]))],
+  ['tasks: «Отменить» перехода', { undo: TASK_UNDO_TEXTS }],
+  ['tasks: запасной текст перехода', { failed: TASK_FAILED_TEXTS }],
+  ['tasks: черновик завершения', STEP_DRAFT_TEXTS],
+  ['tasks: запасной текст операции', { failed: OPERATION_FAILED_MESSAGE }],
   ['summary: «Отменить» перехода', { undo: UNDO_TEXTS }],
   ['summary: запасной текст перехода', { failed: FAILED_TEXTS }],
   ['summary: меню «⋯»', MENU_TEXTS],

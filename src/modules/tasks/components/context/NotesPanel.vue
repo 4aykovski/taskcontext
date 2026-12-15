@@ -2,6 +2,7 @@
 import type { Note, Task } from '@/model'
 import { PhPencil, PhTrash } from '@phosphor-icons/vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { resolveText } from '@/model'
 import { growTextarea } from '@/modules/tasks/components/steps/fit-textarea-height'
 import { isSubmitShortcut } from '@/modules/tasks/composables/keyboard'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
@@ -13,6 +14,7 @@ import { formatNoteTime } from '@/shared/lib/dates'
 import { isApplePlatform } from '@/shared/lib/platform'
 import { Button } from '@/shared/ui/button'
 import { showToast } from '@/shared/ui/toast'
+import { TEXTS } from './notes-panel.texts'
 
 const props = defineProps<{
   /** Документ задачи: лента читается из него. */
@@ -23,6 +25,8 @@ const emit = defineEmits<{
   /** Документ после применённой заметки: страница заменяет свой. */
   applied: [task: Task]
 }>()
+
+const locale = interfaceLocale()
 
 /**
  * Вкладка «Заметки» (дизайн §2.4.3): лента записей хронологически — новые
@@ -238,7 +242,7 @@ async function remove(note: Note): Promise<void> {
 
     emit('applied', withoutNote(props.task, note.id))
 
-    showToast('Заметка удалена')
+    showToast(resolveText(TEXTS.deleted, locale))
 
     await nextTick()
 
@@ -270,7 +274,7 @@ async function remove(note: Note): Promise<void> {
         v-if="notes.length === 0"
         class="py-2 text-sm leading-[1.6] text-fg-3"
       >
-        Заметок нет. Сюда падает всё, что не помещается в шаг: наблюдения, идеи, подводные камни.
+        {{ resolveText(TEXTS.empty, locale) }}
       </p>
 
       <ol
@@ -299,7 +303,7 @@ async function remove(note: Note): Promise<void> {
               spellcheck="false"
               class="w-full resize-none overflow-hidden rounded-md border bg-surface-2 px-3 py-2 text-[15px] leading-[1.55] text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               :class="editError ? 'border-destructive' : 'border-border-ctrl'"
-              aria-label="Текст заметки"
+              :aria-label="resolveText(TEXTS.editTextAria, locale)"
               :aria-invalid="editError ? true : undefined"
               @input="onTextareaInput"
               @keydown.esc.prevent="cancelEdit(note)"
@@ -322,14 +326,14 @@ async function remove(note: Note): Promise<void> {
                 size="sm"
                 @click="cancelEdit(note)"
               >
-                Отмена
+                {{ resolveText(TEXTS.cancel, locale) }}
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 :disabled="!canSaveEdit"
               >
-                Сохранить
+                {{ resolveText(TEXTS.save, locale) }}
               </Button>
             </div>
           </form>
@@ -350,10 +354,9 @@ async function remove(note: Note): Promise<void> {
               <time
                 :datetime="note.created_at"
                 class="text-xs leading-none text-fg-3"
-              >
-                {{ formatNoteTime(note.created_at, interfaceLocale()) }}<span
-                  v-if="isEdited(note)"
-                > · изменено</span>
+              >{{ formatNoteTime(note.created_at, locale) }}<span
+                v-if="isEdited(note)"
+              > · {{ resolveText(TEXTS.editedMark, locale) }}</span>
               </time>
 
               <div
@@ -363,7 +366,7 @@ async function remove(note: Note): Promise<void> {
                   :ref="(element) => { editButtons[note.id] = element as HTMLButtonElement | null }"
                   type="button"
                   class="inline-flex size-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-2 max-md:size-11"
-                  aria-label="Изменить заметку"
+                  :aria-label="resolveText(TEXTS.editAria, locale)"
                   @click="startEdit(note)"
                 >
                   <PhPencil
@@ -373,7 +376,7 @@ async function remove(note: Note): Promise<void> {
                 <button
                   type="button"
                   class="inline-flex size-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-destructive max-md:size-11"
-                  aria-label="Удалить заметку"
+                  :aria-label="resolveText(TEXTS.removeAria, locale)"
                   @click="remove(note)"
                 >
                   <PhTrash
@@ -398,7 +401,7 @@ async function remove(note: Note): Promise<void> {
         for="note-text"
         class="mb-1.5 block text-[13px] font-medium text-fg-2"
       >
-        Новая заметка
+        {{ resolveText(TEXTS.composerLabel, locale) }}
       </label>
 
       <textarea
@@ -407,7 +410,7 @@ async function remove(note: Note): Promise<void> {
         v-model="text"
         rows="2"
         maxlength="5000"
-        placeholder="Напишите заметку"
+        :placeholder="resolveText(TEXTS.composerPlaceholder, locale)"
         spellcheck="false"
         class="w-full resize-none overflow-hidden rounded-md border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         :class="composerError ? 'border-destructive' : 'border-border-ctrl'"
@@ -438,7 +441,7 @@ async function remove(note: Note): Promise<void> {
           size="sm"
           :disabled="!canAdd"
         >
-          Добавить
+          {{ resolveText(TEXTS.add, locale) }}
         </Button>
       </div>
     </form>

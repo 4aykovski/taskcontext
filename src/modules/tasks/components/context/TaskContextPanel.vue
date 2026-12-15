@@ -3,18 +3,14 @@ import type { Component } from 'vue'
 import type { Task } from '@/model'
 import type { TaskTab } from '@/modules/tasks/composables/use-task-tabs'
 import { nextTick, ref, watch } from 'vue'
+import { resolveText } from '@/model'
+import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { useTaskGateway } from '@/modules/tasks/composables/page-host'
 import { useRelationTargets } from '@/modules/tasks/composables/use-relation-targets'
 import { CONTEXT_TABS, contextPanelId, NOTES_TAB_ID, RELATIONS_TAB_ID, taskTabId } from './context-tabs'
+import { TEXTS } from './task-context-panel.texts'
 import TaskTabs from './TaskTabs.vue'
 
-/**
- * Панель контекста страницы задачи (дизайн §2.4, §2.4.3): вкладки и
- * содержимое активной. На широкой раскладке панель липкая, 340px и со
- * своей прокруткой; на узкой вкладки рисует страница (`showTabs=false`),
- * а здесь остаются только панели. Вкладки и их панели — один список
- * `CONTEXT_TABS`: новая вкладка подключается записью, не правкой каркаса.
- */
 const props = withDefaults(defineProps<{
   /** Документ задачи: содержимое вкладок читает из него. */
   task: Task
@@ -33,6 +29,15 @@ const emit = defineEmits<{
   /** Документ после применённой записи контекста: страница заменяет свой. */
   'applied': [task: Task]
 }>()
+
+/**
+ * Панель контекста страницы задачи (дизайн §2.4, §2.4.3): вкладки и
+ * содержимое активной. На широкой раскладке панель липкая, 340px и со
+ * своей прокруткой; на узкой вкладки рисует страница (`showTabs=false`),
+ * а здесь остаются только панели. Вкладки и их панели — один список
+ * `CONTEXT_TABS`: новая вкладка подключается записью, не правкой каркаса.
+ */
+const locale = interfaceLocale()
 
 /** Шлюз страницы: цели формы связей — карточки всех статусов. */
 const gateway = useTaskGateway()
@@ -80,7 +85,7 @@ watch(() => props.active, (value) => {
        тот же порог 1024px, что и раскладка страницы (`WIDE_LAYOUT_MIN_WIDTH`). -->
   <section
     class="flex min-h-0 flex-col rounded-[20px] border border-border bg-card @min-[1024px]:sticky @min-[1024px]:top-[80px] @min-[1024px]:max-h-[calc(100vh-104px)]"
-    aria-label="Контекст задачи"
+    :aria-label="resolveText(TEXTS.aria, locale)"
   >
     <div
       v-if="props.showTabs"
@@ -90,7 +95,7 @@ watch(() => props.active, (value) => {
         :tabs="props.tabs"
         :model-value="props.active"
         :controls="contextPanelId"
-        label="Контекст задачи"
+        :label="resolveText(TEXTS.aria, locale)"
         compact
         @update:model-value="emit('update:active', $event)"
       />
