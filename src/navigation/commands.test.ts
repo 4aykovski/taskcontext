@@ -181,7 +181,7 @@ describe('Команды Obsidian', () => {
     expect(registered.map(command => command.name)).toEqual(['Открыть сводку', 'Открыть граф связей', 'Открыть как задачу', 'Создать задачу', 'Показать на графе'])
   })
 
-  it('open-summary: действует на виде задачи и на сводке, не в редактируемом поле', () => {
+  it('open-summary: действует отовсюду, кроме поля ввода — и с граф Obsidian тоже', () => {
     const { openSummary } = makeCommands()
 
     setActive(VIEW_TYPE_TASK)
@@ -192,11 +192,17 @@ describe('Команды Obsidian', () => {
     setActive(VIEW_TYPE_SUMMARY)
     expect(openSummary.checkCallback!(true)).toBe(true)
 
+    // Тикет #18 ведёт пользователя на нативный граф — дорога назад в сводку
+    // не молчит там, хотя это не вид TaskContext.
+    navigatorCalls.length = 0
+    setActive('graph')
+    expect(openSummary.checkCallback!(true)).toBe(true)
+
     navigatorCalls.length = 0
     setActive('markdown')
-    expect(openSummary.checkCallback!(true)).toBe(false)
-    expect(openSummary.checkCallback!(false)).toBe(false)
-    expect(navigatorCalls).toEqual([])
+    expect(openSummary.checkCallback!(true)).toBe(true)
+    expect(openSummary.checkCallback!(false)).toBe(true)
+    expect(navigatorCalls).toEqual([{ method: 'openSummary', args: [] }])
   })
 
   it('команды молчат при фокусе в редактируемом поле', () => {
@@ -334,7 +340,7 @@ describe('Команды Obsidian', () => {
 })
 
 describe('Правило «когда молчать» против таблицы', () => {
-  it('вне видов TaskContext молчат все строки таблицы, действие не исполняется', () => {
+  it('вне видов TaskContext молчат все строки, кроме «Открыть сводку», действие не исполняется', () => {
     makeCommands()
     const byId = new Map(registered.map(command => [command.id, command]))
 
@@ -342,8 +348,11 @@ describe('Правило «когда молчать» против таблиц
     for (const spec of TASK_CONTEXT_COMMANDS) {
       const command = byId.get(spec.id)
       expect(command).toBeDefined()
-      command!.checkCallback!(true)
+      // Сводка открывается и с нативного графа (ADR 0011, тикет #18), остальные
+      // переходы между экранами TaskContext — только оттуда.
+      expect(command!.checkCallback!(true), spec.id).toBe(spec.id === 'open-summary')
     }
+    // checking=true проверку не исполняет.
     expect(navigatorCalls).toEqual([])
   })
 })

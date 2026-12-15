@@ -16,9 +16,12 @@ import { isTaskcontextViewActive } from './workspace'
  * задачу», «Показать на графе» (ADR 0013). Клавиш по умолчанию нет —
  * сочетания §3.5 пользователь назначает
  * командам в настройках Obsidian. Команды с `checkCallback` действуют по
- * правилу §3.5 «когда молчать»: фокус не в редактируемом поле; переходы
- * между экранами TaskContext — только оттуда. Граница `app.commands` —
- * `./app-commands`.
+ * правилу §3.5 «когда молчать»: фокус не в редактируемом поле, а переходы
+ * между экранами TaskContext — только из его видов. Исключение —
+ * «Открыть сводку» (ADR 0011): сводка открывается лентой и командой
+ * отовсюду, включая нативный граф (ADR 0013), куда пользователя ведут
+ * тикеты связей, — иначе с графа нет дороги назад. Граница
+ * `app.commands` — `./app-commands`.
  */
 
 /** Зависимости команд: навигатор, элемент с фокусом и окно новой задачи. */
@@ -65,10 +68,12 @@ export const TASK_CONTEXT_COMMANDS: readonly TaskContextCommandSpec[] = [
   {
     id: 'open-summary',
     name: COMMAND_NAMES['open-summary'],
-    resolve: (app, deps) =>
-      readyForViewCommand(app, deps)
-        ? () => deps.navigator.openSummary()
-        : null,
+    // Сводка открывается отовсюду (ADR 0011): вид TaskContext не обязателен,
+    // поле ввода — единственное «когда молчать».
+    resolve: (_app, deps) =>
+      isEditableTarget(deps.activeElement())
+        ? null
+        : () => deps.navigator.openSummary(),
   },
   {
     id: 'open-graph',
