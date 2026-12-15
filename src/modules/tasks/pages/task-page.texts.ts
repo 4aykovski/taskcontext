@@ -1,4 +1,5 @@
 import type { BilingualText } from '@/model'
+import { NOT_FOUND_TEXTS } from '@/model'
 
 /** Тексты страницы «Задача» (дизайн §2.4) на двух языках (ADR 0008). */
 export const TEXTS = {
@@ -13,8 +14,8 @@ export const TEXTS = {
   },
   /** Кнопка открытия файла как markdown. */
   openMarkdown: { ru: 'Как markdown', en: 'As markdown' },
-  /** Заголовок состояния «Задача не найдена». */
-  notFoundTitle: { ru: 'Задача не найдена', en: 'Task not found' },
+  /** Заголовок состояния «Задача не найдена» — общий текст модели (ADR 0014). */
+  notFoundTitle: NOT_FOUND_TEXTS.task_not_found,
   /** Пояснение состояния: файл удалён или путь — не задача. */
   notFoundHint: {
     ru: 'Возможно, файл был удалён или перестал быть задачей.',

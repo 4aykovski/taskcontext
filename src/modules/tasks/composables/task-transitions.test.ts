@@ -26,6 +26,23 @@ const fakeGateway = {
   unarchiveTask: unarchiveTaskMock,
 } as unknown as TaskGateway
 
+describe('тексты переходов совпадают у карточки сводки и страницы (одна строка на язык)', () => {
+  it('тосты, «Отменить» и запасной текст не расходятся между поверхностями', () => {
+    for (const [kind, transition] of Object.entries(TRANSITIONS)) {
+      const card = CARD_TRANSITIONS[kind as keyof typeof TRANSITIONS]
+      expect(card).toBeDefined()
+      expect(transition.toast).toEqual(card.toast)
+    }
+    expect(UNDO_TEXTS).toEqual(CARD_UNDO_TEXTS)
+    expect(FAILED_TEXTS).toEqual(CARD_FAILED_TEXTS)
+  })
+
+  it('английский возврат из архива — «Task unarchived», как на карточке', () => {
+    expect(TRANSITIONS.unarchive.toast.en).toBe('Task unarchived')
+    expect(FAILED_TEXTS.en).toBe('Failed to change status')
+  })
+})
+
 describe('mainTransitionEvent (главное действие по статусу)', () => {
   it('активной задаче — «Завершить»', () => {
     expect(mainTransitionEvent('active')).toBe('complete')

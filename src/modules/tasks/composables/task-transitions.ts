@@ -14,7 +14,7 @@ export const TRANSITIONS = {
   complete: { perform: 'completeTask', toast: { ru: 'Задача завершена', en: 'Task completed' }, undo: 'reopen' },
   reopen: { perform: 'reopenTask', toast: { ru: 'Задача возвращена в работу', en: 'Task reopened' }, undo: 'complete' },
   archive: { perform: 'archiveTask', toast: { ru: 'Задача в архиве', en: 'Task archived' }, undo: 'unarchive' },
-  unarchive: { perform: 'unarchiveTask', toast: { ru: 'Задача возвращена из архива', en: 'Task restored from the archive' }, undo: 'archive' },
+  unarchive: { perform: 'unarchiveTask', toast: { ru: 'Задача возвращена из архива', en: 'Task unarchived' }, undo: 'archive' },
 } as const
 
 export type TransitionKind = keyof typeof TRANSITIONS
@@ -23,7 +23,7 @@ export type TransitionKind = keyof typeof TRANSITIONS
 export const UNDO_TEXTS: BilingualText = { ru: 'Отменить', en: 'Undo' }
 
 /** Запасной текст ошибки перехода, которую причина не объяснила. */
-export const FAILED_TEXTS: BilingualText = { ru: 'Не удалось изменить статус', en: 'Failed to change the status' }
+export const FAILED_TEXTS: BilingualText = { ru: 'Не удалось изменить статус', en: 'Failed to change status' }
 
 /** События строки действий блока фокуса (дизайн §2.4.1). */
 export interface TaskActionEvents {

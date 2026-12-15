@@ -11,7 +11,7 @@ export const TEXTS = {
   suggestionsAria: { ru: 'Существующие теги', en: 'Existing tags' },
 } satisfies Record<string, BilingualText>
 
-/** Подпись кнопки удаления чипа: «Удалить тег {тег}» / “Remove tag {tag}”. */
+/** Подпись кнопки удаления чипа: «Удалить тег {тег}» / “Delete tag {tag}”. */
 export function removeTagAria(tag: string, locale: Locale): string {
-  return resolveText({ ru: `Удалить тег ${tag}`, en: `Remove tag ${tag}` }, locale)
+  return resolveText({ ru: `Удалить тег ${tag}`, en: `Delete tag ${tag}` }, locale)
 }

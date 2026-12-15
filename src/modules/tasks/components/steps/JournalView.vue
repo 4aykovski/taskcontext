@@ -6,7 +6,7 @@ import { resolveText } from '@/model'
 import { interfaceLocale } from '@/modules/tasks/composables/locale'
 import { createDraftRise, createStepExpansion, createStepViewFocus } from '@/modules/tasks/composables/step-expansion'
 import { relativeTimeLabel } from '@/shared/lib/dates'
-import { startedAt, stepNumberLine, TEXTS } from './journal-view.texts'
+import { doneHeading, startedAt, stepNumberLine, TEXTS } from './journal-view.texts'
 import NextStepInput from './NextStepInput.vue'
 import StepChevron from './StepChevron.vue'
 import StepCircle from './StepCircle.vue'
@@ -233,16 +233,11 @@ const logItems = computed<{ step: Step, justDone: boolean }[]>(() => {
       <div
         class="flex items-baseline gap-2 border-b border-border px-0.5 pb-2"
       >
+        <!-- Заголовок с числом внутри: «Выполнено 3» / “3 done”. -->
         <span
-          class="text-xs leading-none font-medium text-fg-3"
+          class="text-xs leading-none font-medium tabular-nums text-fg-3"
         >
-          {{ resolveText(TEXTS.doneHeading, locale) }}
-        </span>
-
-        <span
-          class="text-xs leading-none tabular-nums text-fg-3"
-        >
-          {{ logItems.length }}
+          {{ doneHeading(logItems.length, locale) }}
         </span>
       </div>
 

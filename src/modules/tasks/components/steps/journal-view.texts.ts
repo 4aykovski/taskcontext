@@ -5,8 +5,6 @@ import { resolveText } from '@/model'
 export const TEXTS = {
   /** Пунктирная карточка черновика над логом. */
   draftCard: { ru: 'Шаг завершён — назовите следующий', en: 'Step completed — name the next one' },
-  /** Заголовок плоского лога выполненных; слово не склоняется (решения §2 п.13). */
-  doneHeading: { ru: 'Выполнено', en: 'Done' },
   /** Отметка времени завершаемого шага: полная форма — в подсказке. */
   justNow: { ru: 'сейчас', en: 'now' },
 } satisfies Record<string, BilingualText>
@@ -19,4 +17,12 @@ export function stepNumberLine(number: number, locale: Locale): string {
 /** Метка времени старта в мета-строке: «начато 25 минут назад» / “started 25 minutes ago”. */
 export function startedAt(label: string, locale: Locale): string {
   return resolveText({ ru: `начато ${label}`, en: `started ${label}` }, locale)
+}
+
+/**
+ * Заголовок плоского лога выполненных (решения §2 п.13 — слово не
+ * склоняется): «Выполнено 3» / “3 done” — у английского число впереди.
+ */
+export function doneHeading(count: number, locale: Locale): string {
+  return resolveText({ ru: `Выполнено ${count}`, en: `${count} done` }, locale)
 }
