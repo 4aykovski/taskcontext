@@ -3,17 +3,19 @@
    только тема и утилиты (в разборе `@import 'tailwindcss'`).
 
    Токены объявлены на корневом контейнере плагина (src/root.ts), база и
-   утилиты не выходят за него. Значения токенов — тёмная тема
-   дизайн-документа (§1.2) как есть; посадку на переменные темы Obsidian
-   делает тикет 5.1. */
+   утилиты не выходят за него. Значения токенов — переменные Obsidian
+   (ADR 0012): виды следуют теме vault, тёмной и светлой; литеральных
+   цветов в файле нет, тени тоже берут цвет у темы. Роли токенов —
+   дизайн-документ (§1.2, §1.7), открытые вопросы маппинга — тикет #16. */
 @import 'tailwindcss/theme.css' theme(reference);
 @import 'tw-animate-css';
 
 /* Вариант dark следует классу темы Obsidian, а не классу веб-оболочки:
    Obsidian ставит `.theme-dark` на body, поэтому тёмные утилиты shadcn
-   переключаются вместе с темой vault. Значения токенов при этом
-   остаются тёмной темой дизайн-документа (§1.2), пока тикет 5.1 не
-   посадит их на переменные темы Obsidian. */
+   переключаются вместе с темой vault. Значения самих токенов темой
+   переключаются без вариантов — они читают переменные Obsidian.
+   Исключение одно — `--destructive-foreground` (правило `.theme-dark`
+   в конце блока темы). */
 @custom-variant dark (&:is(.theme-dark *));
 
 /* Маппинг токенов темы в утилиты Tailwind (дизайн §1.7). */
@@ -50,17 +52,24 @@
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);
   --color-warning: var(--warning);
+  --color-scrim: var(--scrim);
 
   /* Тень карточки в hover (дизайн §1.2) поверх дефолта Tailwind; токен
      дизайна зовётся --shadow-card, чтобы не пересекаться с переменной
      темы Tailwind --shadow-sm. */
   --shadow-sm: var(--shadow-card);
 
-  /* Радиусы от --radius (дизайн §1.7): 0.625rem, как у дефолта shadcn. */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Радиусы — переменные темы Obsidian (ADR 0012): s, m, l по именам.
+     Ступеней xs и 2xl у Obsidian нет: xs — половина s, 2xl — на шаг выше
+     l (16px на стандартных темах — радиус карточки, дизайн §1.4); xl —
+     между l и 2xl. Имена Obsidian (--radius-s) не совпадают с именами
+     темы Tailwind (--radius-sm), поэтому не выносятся на :root. */
+  --radius-xs: calc(var(--radius-s) / 2);
+  --radius-sm: var(--radius-s);
+  --radius-md: var(--radius-m);
+  --radius-lg: var(--radius-l);
+  --radius-xl: calc(var(--radius-l) + 2px);
+  --radius-2xl: calc(var(--radius-l) + 4px);
   --font-heading: var(--font-sans);
 }
 
@@ -69,52 +78,83 @@
    акцента Obsidian. */
 @layer theme {
   .taskcontext {
-    --background: #111113;
-    --foreground: #f4f4f5;
-    --card: #1a1a1d;
-    --card-foreground: #f4f4f5;
-    --popover: #1a1a1d;
-    --popover-foreground: #f4f4f5;
-    --primary: #ffffff;
-    --primary-foreground: #09090b;
-    --secondary: #212125;
-    --secondary-foreground: #f4f4f5;
-    --muted: #212125;
-    --muted-foreground: #94949c;
-    /* --accent в shadcn — фон hover, не акцент дизайна: белый акцент
-       дизайна — это --primary и --ring (дизайн §1.7). */
-    --accent: #212125;
-    --accent-foreground: #f4f4f5;
-    --destructive: #f87171;
-    /* Опасный цвет светлый, поэтому текст на нём тёмный — как --on-accent
-       на --primary (дизайн §1.2: цвет — носитель состояния, контраст
-       важнее). */
-    --destructive-foreground: #09090b;
-    --border: #2c2c31;
-    --input: #6b6b75;
-    --ring: #ffffff;
-    --radius: 0.625rem;
+    /* Холст — фон Obsidian; карточки и плавающие поверхности — вторая
+       поверхность темы (ADR 0012). */
+    --background: var(--background-primary);
+    --foreground: var(--text-normal);
+    --card: var(--background-secondary);
+    --card-foreground: var(--foreground);
+    --popover: var(--background-secondary);
+    --popover-foreground: var(--foreground);
+
+    /* Акцент — цвет темы: основная кнопка, кольцо фокуса, заполненный
+       кружок шага. --accent в shadcn — фон hover, не акцент дизайна:
+       он, как и --secondary и --muted, берёт вторую ступень поверхности
+       (дизайн §1.7). */
+    --primary: var(--interactive-accent);
+    --primary-foreground: var(--text-on-accent);
+    --secondary: var(--surface-2);
+    --secondary-foreground: var(--foreground);
+    --muted: var(--surface-2);
+    --muted-foreground: var(--fg-3);
+    --accent: var(--surface-2);
+    --accent-foreground: var(--foreground);
+    --destructive: var(--text-error);
+    /* Опасный цвет — цвет текста темы: светлый в тёмной теме, тёмный в
+       светлой. Текст на нём — тот, что тема кладёт на свой акцент, а в
+       тёмной теме — его инверсия (дизайн §1.2: цвет — носитель состояния,
+       контраст важнее). */
+    --destructive-foreground: var(--text-on-accent);
+    --border: var(--background-modifier-border);
+    --input: var(--text-faint);
+    --ring: var(--interactive-accent);
 
     /* Токены дизайна сверх дефолтных shadcn (дизайн §1.2). */
-    --surface-2: #212125;
-    --surface-3: #2a2a2f;
-    --focus-bg: #0c0c0d;
-    --fg-2: #bfbfc7;
-    --fg-3: #94949c;
-    --border-strong: #3f3f46;
-    --border-ctrl: #787882;
-    --on-accent: #09090b;
-    --success: #4ade80;
+
+    /* Открытый вопрос владельца (тикет #16, вопрос 1). Ступени поверхности
+       над карточкой — 2: поля, hover, вложенные блоки; 3: нажатие, активный
+       сегмент, тост. В ADR 0012 не названы; сейчас — подмес цвета текста
+       темы к карточке, 8 % и 16 %: в тёмной теме светлее карточки, в
+       светлой темнее — различимы и с холстом, и с карточкой на любой теме.
+       Шаг равен шагу дизайна (§1.2: +50 % и +60 % яркости), на стандартной
+       тёмной теме даёт цвета собственных полей и нажатия Obsidian
+       (#333, #3f3f3f). */
+    --surface-2: color-mix(in oklab, var(--background-secondary) 92%, var(--text-normal));
+    --surface-3: color-mix(in oklab, var(--background-secondary) 84%, var(--text-normal));
+    /* Открытый вопрос владельца (тикет #16, вопрос 3). Блок «фокус» на
+       странице задачи и колодцы внутри панелей в дизайне — самая тёмная
+       поверхность (§2.4), отдельной от карточек; у тем такой нет. Сейчас —
+       поверхность карточки: блок отличим от холста, колодцы — только
+       границей. */
+    --focus-bg: var(--background-secondary);
+    --fg-2: var(--text-muted);
+    /* Открытый вопрос владельца (тикет #16, вопрос 2): на стандартных
+       темах 1,5–2,9:1 на уровнях поверхности против ≥ 4,5:1 для текста
+       (§1.2, плейсхолдеры — тоже текст). Это уровень самой Obsidian
+       (её плейсхолдеры); альтернатива — `--text-muted`, без третьей
+       ступени текста. */
+    --fg-3: var(--text-faint);
+    --border-strong: var(--background-modifier-border-hover);
+    /* Граница полей и пустого кружка шага несёт информацию. Obsidian
+       так же рисует контур неотмеченного чекбокса: --checkbox-border-color
+       равен --text-faint. Тот же открытый вопрос (тикет #16, вопрос 2):
+       1,5–2,9:1 против ≥ 3:1 (§5.1). */
+    --border-ctrl: var(--text-faint);
+    --on-accent: var(--text-on-accent);
+    --success: var(--text-success);
     /* Подложка успеха (§1.2): та же гамма, что --success, десятая доля. */
-    --success-bg: rgba(74, 222, 128, 0.12);
+    --success-bg: color-mix(in srgb, var(--text-success) 12%, transparent);
     /* Тень плавающих поверхностей — командной строки (§1.4); тост (§3.3)
        переиспользует её. Имя не из темы Tailwind: класс вида
        shadow-(--shadow-surface) иначе заставил бы Tailwind определить
-       переменную на :root. */
-    --shadow-surface: 0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+       переменную на :root. Цвет тени и обводка — темы Obsidian: чёрный
+       литерал с белой линией был виден только в тёмной теме. */
+    --shadow-surface: 0 24px 64px var(--background-modifier-box-shadow), 0 0 0 1px var(--background-modifier-border);
     /* Тень карточки в hover (дизайн §1.2). */
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --warning: #fbbf24;
+    --shadow-card: 0 1px 2px var(--background-modifier-box-shadow);
+    --warning: var(--text-warning);
+    /* Затемнение под диалогом — сцимма темы. */
+    --scrim: var(--background-modifier-cover);
 
     /* Отступ safe area снизу (нижняя системная панель на мобильных):
        раскладка добавляет его к полям; на десктопе равен нулю. */
@@ -138,6 +178,10 @@
     --input-height: 36px;
     --link-color-hover: currentcolor;
     --link-decoration-hover: none;
+  }
+
+  .theme-dark .taskcontext {
+    --destructive-foreground: var(--text-on-accent-inverted);
   }
 }
 
